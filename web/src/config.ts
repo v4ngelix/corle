@@ -226,7 +226,7 @@ export interface LayerGroup {
 
 export const LAYER_GROUPS: LayerGroup[] = [
   { id: 'tehnovork', label: 'Tehnovõrk', overlays: ['seadustusala', 'teostus-maa-alune', 'teostus-ohk', '5g', 'mastid'] },
-  { id: 'abi', label: 'ABI', overlays: ['ky-omandivorm', 'katastripiirid', 'katastriandmed', 'elasa'] },
+  { id: 'abi', label: 'Abi', overlays: ['ky-omandivorm', 'katastripiirid', 'katastriandmed', 'elasa'] },
 ]
 
 export const LOGO = {
