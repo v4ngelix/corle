@@ -57,6 +57,14 @@ jobs:
             --exclude /server/node_modules \
             out/ "$SSH_USER@$SSH_HOST:$APP_DIR/"
 
+      - name: Write server .env
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          test -n "$ADMIN_PASSWORD" || { echo "ADMIN_PASSWORD secret missing"; exit 1; }
+          printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" \
+            | ssh "$SSH_USER@$SSH_HOST" "umask 077 && cat > $APP_DIR/server/.env"
+
       - name: Install and restart
         run: |
           ssh "$SSH_USER@$SSH_HOST" "\
