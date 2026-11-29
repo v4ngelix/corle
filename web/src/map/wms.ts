@@ -57,7 +57,6 @@ export function wmsLayer(overlay: WmsOverlay, visible: boolean): LayerSpecificat
   }
 }
 
-/** Keeps a non-tiled overlay's image in sync with the view. Needs an unrotated map. */
 export class WmsImageUpdater {
   private readonly map: MapLibreMap
   private readonly overlay: WmsOverlay
