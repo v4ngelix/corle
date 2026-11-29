@@ -2,7 +2,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl'
 import { type Basemap, type LayerGroup, legendColor, type Overlay } from '../config'
 import { type LayerState, saveLayerState } from './layerState'
 import { setOverlayVisible } from './overlays'
-import { minzoomOf, zoomToShow } from './overlayZoom'
+import { zoomToShow } from './overlayZoom'
 import { PopupControl } from './PopupControl'
 
 const LAYERS_ICON =
@@ -67,6 +67,7 @@ export class LayerControl extends PopupControl {
     const byId = new Map(this.overlays.map((o) => [o.id, o]))
     const inputs: HTMLInputElement[] = []
     const groups: { input: HTMLInputElement; children: HTMLInputElement[] }[] = []
+    const zoomable = new Set(this.groups.filter((g) => g.zoomToShow).flatMap((g) => g.overlays))
 
     const setLayers = (targets: HTMLInputElement[], checked: boolean): void => {
       for (const input of targets) {
@@ -76,7 +77,8 @@ export class LayerControl extends PopupControl {
       groups.forEach((g) => setTriState(g.input, g.children))
       setTriState(root.input, inputs)
       this.saveOverlays(inputs)
-      if (checked) this.zoomToVisible(map, targets.map((input) => byId.get(input.value)!))
+      const toZoom = targets.filter((input) => zoomable.has(input.value)).map((input) => byId.get(input.value)!)
+      if (checked) this.zoomToVisible(map, toZoom)
     }
 
     for (const group of this.groups) {
@@ -95,13 +97,6 @@ export class LayerControl extends PopupControl {
         const overlay = byId.get(id)
         if (!overlay) return []
         const { label, input } = checkbox(overlay.label)
-        const minzoom = minzoomOf(overlay)
-        if (minzoom > 0) {
-          const hint = document.createElement('span')
-          hint.className = 'overlay-zoom-hint'
-          hint.textContent = `al. z${minzoom}`
-          label.append(hint)
-        }
         const color = group.legend ? legendColor(overlay) : undefined
         if (color) input.after(swatch(color))
         input.value = overlay.id
