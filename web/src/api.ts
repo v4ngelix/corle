@@ -128,8 +128,14 @@ export async function saveDrawing(uploadId: number, layers: string[], form: Draw
   return (await request('/api/drawings', sendJson('POST', { uploadId, layers, ...form }))).json()
 }
 
-export async function updateDrawing(id: number, form: DrawingForm): Promise<Drawing> {
-  return (await request(`/api/drawings/${id}`, sendJson('PATCH', form))).json()
+/** The layers of an already uploaded DXF, read again from the stored file. */
+export async function loadUploadPreview(uploadId: number): Promise<UploadPreview> {
+  return (await request(`/api/uploads/${uploadId}/preview`)).json()
+}
+
+/** Without `layers` the drawing keeps its geometry. */
+export async function updateDrawing(id: number, form: DrawingForm, layers?: string[]): Promise<Drawing> {
+  return (await request(`/api/drawings/${id}`, sendJson('PATCH', { ...form, layers }))).json()
 }
 
 export async function deleteDrawing(id: number): Promise<void> {

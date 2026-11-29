@@ -1,11 +1,11 @@
 import express, { Router } from 'express'
 import { randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { requireAuth, type Sessions } from '../auth.ts'
 import { abandonedUploads, deleteUpload, getUpload, insertUpload } from '../db.ts'
-import { readDxf } from '../dxf.ts'
+import { type DxfContents, readDxf } from '../dxf.ts'
 import { handled, UploadError } from '../validate.ts'
 
 const MAX_UPLOAD = '50mb'
@@ -17,6 +17,16 @@ function parseFilename(value: unknown): string {
   if (!/\.dxf$/i.test(name)) throw new UploadError('Lubatud on ainult DXF-failid (.dxf).')
   if (name.length > 255) throw new UploadError('Faili nimi on liiga pikk.')
   return name
+}
+
+/** The layer preview sent to the web, geometry in WGS84. */
+function previewOf(uploadId: number, filename: string, { layers, ignored }: DxfContents) {
+  return {
+    uploadId,
+    filename,
+    layers: layers.map(({ name, lines, lengthM, swapped, inEstonia, wgs }) => ({ name, lines, lengthM, swapped, inEstonia, geometry: wgs })),
+    ignored,
+  }
 }
 
 /** DXF upload with a per-layer preview, and download of the original file. All routes need a login. */
@@ -43,26 +53,27 @@ export function uploads(db: DatabaseSync, dataDir: string, sessions: Sessions) {
       const tmp = join(dir, `.${randomUUID()}.tmp`)
       try {
         await writeFile(tmp, req.body)
-        const { layers, ignored } = await readDxf(tmp)
+        const contents = await readDxf(tmp)
         const upload = insertUpload(db, filename)
         await rename(tmp, join(dataDir, upload.storedPath))
         await removeAbandoned()
-        res.json({
-          uploadId: upload.id,
-          filename,
-          layers: layers.map(({ name, lines, lengthM, swapped, inEstonia, wgs }) => ({
-            name,
-            lines,
-            lengthM,
-            swapped,
-            inEstonia,
-            geometry: wgs,
-          })),
-          ignored,
-        })
+        res.json(previewOf(upload.id, filename, contents))
       } finally {
         await rm(tmp, { force: true })
       }
+    }),
+  )
+
+  router.get(
+    '/:id/preview',
+    handled(async (req, res) => {
+      const upload = getUpload(db, Number(req.params.id))
+      const file = upload && join(dataDir, upload.storedPath)
+      if (!upload || !(await access(file!).then(() => true, () => false))) {
+        res.status(404).json({ error: 'Faili ei leitud.' })
+        return
+      }
+      res.set('Cache-Control', 'no-store').json(previewOf(upload.id, upload.originalFilename, await readDxf(file!)))
     }),
   )
 

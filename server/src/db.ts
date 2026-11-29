@@ -239,6 +239,21 @@ export function updateDrawing(db: DatabaseSync, id: number, edit: DrawingEdit): 
   return changes > 0
 }
 
+export interface DrawingGeometry {
+  geomLest: string
+  geomWgs: string
+  lengthM: number
+  attrs: Record<string, unknown>
+}
+
+/** Replaces the geometry, length and attrs of a drawing. */
+export function updateDrawingGeometry(db: DatabaseSync, id: number, g: DrawingGeometry): void {
+  db.prepare(
+    `UPDATE drawings SET geom_lest = :geomLest, geom_wgs = :geomWgs, length_m = :lengthM, attrs = :attrs, updated_at = :updatedAt
+     WHERE id = :id`,
+  ).run({ ...g, attrs: JSON.stringify(g.attrs), updatedAt: new Date().toISOString(), id })
+}
+
 /** Deletes the drawing; returns its upload id (null for imported drawings), or undefined if there was none. */
 export function deleteDrawing(db: DatabaseSync, id: number): number | null | undefined {
   const row = db.prepare('DELETE FROM drawings WHERE id = ? RETURNING upload_id AS uploadId').get(id) as

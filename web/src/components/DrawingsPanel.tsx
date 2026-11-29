@@ -5,6 +5,7 @@ import {
   type Drawing,
   type DrawingForm,
   listDrawings,
+  loadUploadPreview,
   saveDrawing,
   updateDrawing,
   uploadDxf,
@@ -17,10 +18,17 @@ import { formatDate } from '../surveyDate'
 import { showToast } from '../toast'
 import { SurveyDateField } from './SurveyDateField'
 
+/** DXF layers on offer and the ones ticked. */
+interface LayerPick {
+  preview: UploadPreview
+  selected: Set<string>
+}
+
 type Mode =
   | { kind: 'list' }
-  | { kind: 'upload'; preview: UploadPreview; selected: Set<string>; form: DrawingForm }
-  | { kind: 'edit'; drawing: Drawing; form: DrawingForm }
+  | { kind: 'upload'; pick: LayerPick; form: DrawingForm }
+  /** `pick` is null for imported drawings, which have no DXF. */
+  | { kind: 'edit'; drawing: Drawing; pick: LayerPick | null; form: DrawingForm }
 
 const LOCATION_LABELS = { underground: 'Maa-alune', overhead: 'Õhuliin' }
 
@@ -127,8 +135,11 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     }
   }, [])
 
-  const uploadPreview = mode.kind === 'upload' ? mode.preview : null
-  const selected = mode.kind === 'upload' ? mode.selected : null
+  const pick = mode.kind === 'list' ? null : mode.pick
+  const uploadPreview = pick?.preview
+  const selected = pick?.selected
+  /** Upload starts from the whole file, edit from the saved layers. */
+  const initialFit = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     if (!uploadPreview || !selected) return
@@ -137,7 +148,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
 
   useEffect(() => {
     if (!uploadPreview) return
-    preview.fit(uploadPreview.layers, new Set(), padding())
+    preview.fit(uploadPreview.layers, initialFit.current, padding())
     return () => preview.clear()
   }, [preview, uploadPreview, padding])
 
@@ -156,15 +167,34 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     run(async () => {
       const result = await uploadDxf(file)
       const name = file.name.replace(/\.dxf$/i, '')
-      setMode({ kind: 'upload', preview: result, selected: new Set(), form: { ...EMPTY_FORM, name } })
+      initialFit.current = new Set()
+      setMode({ kind: 'upload', pick: { preview: result, selected: new Set() }, form: { ...EMPTY_FORM, name } })
+    })
+
+  const onEdit = (d: Drawing) =>
+    run(async () => {
+      let pick: LayerPick | null = null
+      if (d.uploadId !== null) {
+        const result = await loadUploadPreview(d.uploadId)
+        const saved = Array.isArray(d.attrs.DXF_LAYERS) ? (d.attrs.DXF_LAYERS as string[]) : []
+        pick = { preview: result, selected: new Set(saved.filter((n) => result.layers.some((l) => l.name === n))) }
+        initialFit.current = pick.selected
+      }
+      setMode({ kind: 'edit', drawing: d, pick, form: formOf(d) })
     })
 
   const toggleLayer = (name: string) => {
-    if (mode.kind !== 'upload') return
-    const next = new Set(mode.selected)
+    if (mode.kind === 'list' || !mode.pick) return
+    const next = new Set(mode.pick.selected)
     if (next.has(name)) next.delete(name)
     else next.add(name)
-    setMode({ ...mode, selected: next })
+    setMode({ ...mode, pick: { ...mode.pick, selected: next } })
+  }
+
+  /** Ticked layers in file order; throws if none is ticked. */
+  const chosenLayers = ({ preview, selected }: LayerPick): string[] => {
+    if (selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
+    return preview.layers.map((l) => l.name).filter((n) => selected.has(n))
   }
 
   const setForm = (form: DrawingForm) => {
@@ -176,12 +206,10 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     if (mode.kind === 'list') return
     void run(async () => {
       if (mode.kind === 'upload') {
-        if (mode.selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
-        const layers = mode.preview.layers.map((l) => l.name).filter((n) => mode.selected.has(n))
-        const saved = await saveDrawing(mode.preview.uploadId, layers, mode.form)
+        const saved = await saveDrawing(mode.pick.preview.uploadId, chosenLayers(mode.pick), mode.form)
         showToast(`„${saved.name}“ salvestatud.`)
       } else {
-        const saved = await updateDrawing(mode.drawing.id, mode.form)
+        const saved = await updateDrawing(mode.drawing.id, mode.form, mode.pick ? chosenLayers(mode.pick) : undefined)
         showToast(`„${saved.name}“ muudetud.`)
       }
       setMode({ kind: 'list' })
@@ -206,10 +234,9 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
   }
 
   const visible = drawings.filter((d) => matches(d, filter))
-  const selectedLength =
-    mode.kind === 'upload'
-      ? mode.preview.layers.filter((l) => mode.selected.has(l.name)).reduce((sum, l) => sum + l.lengthM, 0)
-      : 0
+  const selectedLength = pick
+    ? pick.preview.layers.filter((l) => pick.selected.has(l.name)).reduce((sum, l) => sum + l.lengthM, 0)
+    : 0
 
   return (
     <aside ref={panelRef} className="drawings-panel" aria-label="Teostusjoonised">
@@ -270,7 +297,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
                       type="button"
                       className="upload-button"
                       disabled={busy}
-                      onClick={() => setMode({ kind: 'edit', drawing: d, form: formOf(d) })}
+                      onClick={() => void onEdit(d)}
                     >
                       Muuda
                     </button>
@@ -291,17 +318,17 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
 
         {mode.kind !== 'list' && (
           <form className="drawings-form" onSubmit={submit}>
-            {mode.kind === 'upload' && (
+            {pick && (
               <>
-                <p className="upload-meta">{mode.preview.filename}</p>
+                <p className="upload-meta">{pick.preview.filename}</p>
                 <fieldset className="drawings-layers">
                   <legend>Vali võrgu kihid</legend>
-                  {mode.preview.layers.map((l) => (
+                  {pick.preview.layers.map((l) => (
                     <label key={l.name} className={l.inEstonia ? undefined : 'is-disabled'}>
                       <input
                         type="checkbox"
                         disabled={!l.inEstonia}
-                        checked={mode.selected.has(l.name)}
+                        checked={pick.selected.has(l.name)}
                         onChange={() => toggleLayer(l.name)}
                       />
                       <span className="drawings-layer-name">{l.name}</span>
@@ -314,12 +341,12 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
                   ))}
                 </fieldset>
                 <p className="upload-info">
-                  Valitud kokku: {formatLength(selectedLength)}. {ignoredText(mode.preview.ignored)}
+                  Valitud kokku: {formatLength(selectedLength)}. {ignoredText(pick.preview.ignored)}
                 </p>
                 <button
                   type="button"
                   className="upload-button"
-                  onClick={() => preview.fit(mode.preview.layers, mode.selected, padding())}
+                  onClick={() => preview.fit(pick.preview.layers, pick.selected, padding())}
                 >
                   Suumi valikule
                 </button>
