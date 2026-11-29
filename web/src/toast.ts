@@ -1,9 +1,14 @@
 import { el } from './dom'
 import './toast.css'
 
-export type ToastKind = 'info' | 'ok' | 'error'
+export type ToastKind = 'info' | 'ok' | 'warning' | 'error'
 
-const AUTO_DISMISS_MS: Partial<Record<ToastKind, number>> = { ok: 4000, error: 8000 }
+const KINDS: Record<ToastKind, { role: 'status' | 'alert'; autoDismissMs?: number }> = {
+  info: { role: 'status' },
+  ok: { role: 'status', autoDismissMs: 4000 },
+  warning: { role: 'alert', autoDismissMs: 8000 },
+  error: { role: 'alert', autoDismissMs: 8000 },
+}
 
 export interface Toast {
   dismiss: () => void
@@ -17,8 +22,9 @@ function toastRegion(): HTMLElement {
 }
 
 export function showToast(text: string, kind: ToastKind = 'ok'): Toast {
+  const { role, autoDismissMs } = KINDS[kind]
   const toast = el('div', `toast toast-${kind}`, text)
-  toast.setAttribute('role', kind === 'error' ? 'alert' : 'status')
+  toast.setAttribute('role', role)
 
   const close = el('button', 'toast-close', '×')
   close.type = 'button'
@@ -31,8 +37,7 @@ export function showToast(text: string, kind: ToastKind = 'ok'): Toast {
     toast.remove()
   }
   close.addEventListener('click', dismiss)
-  const duration = AUTO_DISMISS_MS[kind]
-  if (duration) timer = setTimeout(dismiss, duration)
+  if (autoDismissMs) timer = setTimeout(dismiss, autoDismissMs)
 
   toastRegion().append(toast)
   return { dismiss }

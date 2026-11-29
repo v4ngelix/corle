@@ -149,7 +149,8 @@
     color: var(--color-accent);
   }
 
-  .map-button:disabled {
+  .map-button:disabled,
+  .map-button[aria-disabled='true'] {
     color: var(--color-border);
     cursor: default;
   }

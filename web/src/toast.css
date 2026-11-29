@@ -30,6 +30,11 @@
   background: #2e7d32;
 }
 
+.toast-warning {
+  background: #ffb300;
+  color: var(--color-ink);
+}
+
 .toast-error {
   background: #c62828;
 }

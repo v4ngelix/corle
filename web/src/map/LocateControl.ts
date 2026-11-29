@@ -1,6 +1,7 @@
 import { GeolocateControl, type Map as MapLibreMap } from 'maplibre-gl'
 import { el, icon } from '../dom'
 import locateSvg from '../icons/locate.svg?raw'
+import { showToast, type Toast } from '../toast'
 import './LocateControl.css'
 
 const MIN_ZOOM = 12
@@ -11,6 +12,8 @@ const LOCATE_ICON = icon(locateSvg, 'map-button-icon')
 export class LocateControl extends GeolocateControl {
   private hint?: HTMLElement
   private hintTimer?: ReturnType<typeof setTimeout>
+  private locationDisabled = false
+  private disabledWarning?: Toast
 
   constructor() {
     super({
@@ -23,13 +26,21 @@ export class LocateControl extends GeolocateControl {
         { center: [coords.longitude, coords.latitude], zoom: Math.max(this._map.getZoom(), MIN_ZOOM) },
         { geolocateSource: true },
       )
-    this.on('error', (e) =>
-      this.showHint(
-        e.code === GeolocationPositionError.PERMISSION_DENIED
-          ? 'Asukoha luba on keelatud.'
-          : 'Asukohta ei õnnestunud leida.',
-      ),
-    )
+
+    const finishSetupUI = this._finishSetupUI
+    this._finishSetupUI = (supported) => {
+      finishSetupUI(supported)
+      if (!supported) this.disableLocation()
+    }
+
+    this.on('error', (e) => {
+      if (e.code === GeolocationPositionError.PERMISSION_DENIED) {
+        this.disableLocation()
+        this.warnLocationDisabled()
+      } else {
+        this.showHint('Asukohta ei õnnestunud leida.')
+      }
+    })
     this.on('outofmaxbounds', () => this.showHint('Asukoht on kaardi alast väljas.'))
   }
 
@@ -50,7 +61,25 @@ export class LocateControl extends GeolocateControl {
   override onRemove(): void {
     clearTimeout(this.hintTimer)
     this.hint = undefined
+    this.disabledWarning?.dismiss()
     super.onRemove()
+  }
+
+  override trigger(): boolean {
+    if (!this.locationDisabled) return super.trigger()
+    this.warnLocationDisabled()
+    return true
+  }
+
+  private disableLocation(): void {
+    this.locationDisabled = true
+    this._geolocateButton.disabled = false
+    this._geolocateButton.setAttribute('aria-disabled', 'true')
+  }
+
+  private warnLocationDisabled(): void {
+    this.disabledWarning?.dismiss()
+    this.disabledWarning = showToast('Asukoha jagamine pole sisse lülitatud.', 'warning')
   }
 
   private showHint(text: string): void {
