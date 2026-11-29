@@ -107,7 +107,7 @@ export const OVERLAYS: Overlay[] = [
     label: 'KÜ Omandivorm',
     url: MAAAMET_WMS,
     wmsLayer: 'kataster:ky_omandivorm',
-    minzoom: 13,
+    minzoom: 11.50,
     opacity: 0.75,
     visible: false,
     tiled: true,
@@ -198,7 +198,7 @@ export const OVERLAYS: Overlay[] = [
     label: 'Katastripiirid',
     url: MAAAMET_WMS,
     wmsLayer: 'kataster:ky_kehtiv',
-    minzoom: 14,
+    minzoom: 12.50,
     opacity: 1,
     visible: false,
     tiled: true,
@@ -210,7 +210,7 @@ export const OVERLAYS: Overlay[] = [
     label: 'Katastriandmed',
     url: MAAAMET_WMS,
     wmsLayer: 'kataster:ky_tunnus_aadress',
-    minzoom: 15,
+    minzoom: 13.2,
     opacity: 1,
     visible: false,
     tiled: false,
@@ -223,6 +223,7 @@ export interface LayerGroup {
   label: string
   overlays: string[]
   legend?: boolean
+  zoomToShow?: boolean
 }
 
 export const LAYER_GROUPS: LayerGroup[] = [
@@ -232,7 +233,12 @@ export const LAYER_GROUPS: LayerGroup[] = [
     overlays: ['seadustusala', 'teostus-maa-alune', 'teostus-ohk', '5g', 'mastid'],
     legend: true,
   },
-  { id: 'abi', label: 'Abi', overlays: ['ky-omandivorm', 'katastripiirid', 'katastriandmed', 'elasa'] },
+  {
+    id: 'abi',
+    label: 'Abi',
+    overlays: ['ky-omandivorm', 'katastripiirid', 'katastriandmed', 'elasa'],
+    zoomToShow: true,
+  },
 ]
 
 export function legendColor(overlay: Overlay): string | undefined {
