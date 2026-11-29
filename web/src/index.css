@@ -589,6 +589,15 @@ body,
   display: none;
 }
 
+.layer-panel .overlay-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
 .layer-panel .overlay-group {
   display: flex;
   align-items: center;

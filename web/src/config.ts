@@ -222,12 +222,26 @@ export interface LayerGroup {
   id: string
   label: string
   overlays: string[]
+  legend?: boolean
 }
 
 export const LAYER_GROUPS: LayerGroup[] = [
-  { id: 'tehnovork', label: 'Tehnovõrk', overlays: ['seadustusala', 'teostus-maa-alune', 'teostus-ohk', '5g', 'mastid'] },
+  {
+    id: 'tehnovork',
+    label: 'Tehnovõrk',
+    overlays: ['seadustusala', 'teostus-maa-alune', 'teostus-ohk', '5g', 'mastid'],
+    legend: true,
+  },
   { id: 'abi', label: 'Abi', overlays: ['ky-omandivorm', 'katastripiirid', 'katastriandmed', 'elasa'] },
 ]
+
+export function legendColor(overlay: Overlay): string | undefined {
+  if (overlay.kind !== 'vector') return undefined
+  const fill = overlay.styles.find((s) => s.type === 'fill')
+  if (fill?.type === 'fill') return fill.paint?.['fill-color'] as string | undefined
+  const line = overlay.styles.at(-1)
+  return line?.type === 'line' ? (line.paint?.['line-color'] as string | undefined) : undefined
+}
 
 export const LOGO = {
   src: '/logo.png',
