@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { buildApp } from '../src/app.ts'
-import { openDb } from '../src/db.ts'
+import { insertDrawing, openDb } from '../src/db.ts'
 import { dxf } from './dxf.ts'
 
 const PASSWORD = 'test-password'
@@ -113,6 +113,7 @@ describe('login required', () => {
     ['DELETE', '/api/drawings/1'],
     ['POST', '/api/uploads'],
     ['GET', '/api/uploads/1/file'],
+    ['GET', '/api/uploads/1/preview'],
   ] as const
 
   for (const [method, path] of routes) {
@@ -278,6 +279,71 @@ describe('drawings', () => {
     assert.equal(updated.settlement, null)
     assert.equal(updated.municipality, fields.municipality)
     assert.ok(updated.updatedAt >= drawing.updatedAt)
+  })
+
+  test('preview of a saved upload re-reads its layers', async () => {
+    const res = await fetch(`${base}/api/uploads/${uploadId}/preview`, { headers: auth() })
+    assert.equal(res.status, 200)
+    const body = (await res.json()) as Preview
+    assert.equal(body.uploadId, uploadId)
+    assert.equal(body.filename, FILENAME)
+    assert.deepEqual(
+      body.layers.map((l) => l.name),
+      ['FAR', 'PIIR', 'SIKAEV', 'SITRASS'],
+    )
+    assert.deepEqual(body.ignored, { points: 1, polygons: 0, other: 0 })
+    assert.equal((await fetch(`${base}/api/uploads/9999/preview`, { headers: auth() })).status, 404)
+  })
+
+  for (const [name, layers] of [
+    ['no layers', []],
+    ['an unknown layer', ['NOPE']],
+    ['a layer outside Estonia', ['SITRASS', 'FAR']],
+    ['layers that are not a list', 'SITRASS'],
+  ] as const) {
+    test(`edit rejects ${name} with 400`, async () => {
+      const res = await json('PATCH', `/api/drawings/${drawing.id}`, { layers })
+      assert.equal(res.status, 400)
+      assert.ok(((await res.json()) as { error: string }).error)
+    })
+  }
+
+  test('edit with layers rebuilds the geometry from the stored file', async () => {
+    const res = await json('PATCH', `/api/drawings/${drawing.id}`, { layers: ['PIIR', 'SITRASS'], surveyor: 'Uus OÜ' })
+    assert.equal(res.status, 200, await res.clone().text())
+    const updated = (await res.json()) as Drawing
+    assert.equal(updated.lengthM, 1500)
+    assert.deepEqual(updated.attrs, { DXF_LAYERS: ['PIIR', 'SITRASS'] })
+    assert.equal(updated.surveyor, 'Uus OÜ')
+    assert.equal(updated.name, 'Kolkja_CO3351')
+    assert.ok(updated.bbox[3] > drawing.bbox[3], `bbox ${updated.bbox}`)
+    drawing = updated
+  })
+
+  test('edit rejects layers for an imported drawing without a file', async () => {
+    const db = openDb(join(dataDir, 'corle.sqlite'))
+    const geom = JSON.stringify({ type: 'MultiLineString', coordinates: [[[26, 58], [26.1, 58.1]]] })
+    const id = insertDrawing(db, {
+      name: 'Imporditud',
+      location: 'overhead',
+      municipality: null,
+      settlement: null,
+      surveyor: null,
+      surveyedOn: null,
+      accuracyClass: null,
+      attrs: {},
+      uploadId: null,
+      geomLest: geom,
+      geomWgs: geom,
+      lengthM: 1,
+    })
+    db.close()
+    try {
+      assert.equal((await json('PATCH', `/api/drawings/${id}`, { layers: ['SITRASS'] })).status, 400)
+      assert.equal((await json('PATCH', `/api/drawings/${id}`, { surveyor: 'X' })).status, 200)
+    } finally {
+      await fetch(`${base}/api/drawings/${id}`, { method: 'DELETE', headers: auth() })
+    }
   })
 
   test('download returns the original file under its own name', async () => {

@@ -1,4 +1,6 @@
 import type {
+  ExpressionSpecification,
+  FilterSpecification,
   GeoJSONSource,
   LayerSpecification,
   Map as MapLibreMap,
@@ -55,4 +57,16 @@ export function reloadStaticLayers(map: MapLibreMap): void {
 /** Reloads the drawings after one was saved, edited or deleted. */
 export function reloadDrawings(map: MapLibreMap): void {
   void map.getSource<GeoJSONSource>(DRAWINGS_SOURCE)?.setData(DRAWINGS.url)
+}
+
+export function hideDrawing(map: MapLibreMap, id: number | null): void {
+  for (const overlay of OVERLAYS) {
+    if (overlay.kind !== 'vector' || overlay.source !== 'drawings') continue
+    layerIds(overlay).forEach((layerId, i) => {
+      const base = overlay.styles[i].filter as ExpressionSpecification | undefined
+      const filter: FilterSpecification | undefined =
+        id === null ? base : ['all', ['!=', ['id'], id], ...(base ? [base] : [])]
+      if (map.getLayer(layerId)) map.setFilter(layerId, filter)
+    })
+  }
 }

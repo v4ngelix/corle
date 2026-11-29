@@ -7,13 +7,16 @@ import {
   deleteDrawing,
   deleteUpload,
   type DrawingEdit,
+  type DrawingGeometry,
   drawingNameTaken,
   drawingsGeoJson,
   getDrawing,
   getUpload,
   insertDrawing,
   listDrawings,
+  transaction,
   updateDrawing,
+  updateDrawingGeometry,
   uploadHasDrawing,
 } from '../db.ts'
 import { mergeLayers, readDxf } from '../dxf.ts'
@@ -115,15 +118,29 @@ export function drawings(db: DatabaseSync, dataDir: string, sessions: Sessions) 
     }),
   )
 
+  /** Geometry of the chosen layers, re-read from the drawing's stored DXF. */
+  async function layersGeometry(id: number, layers: string[]): Promise<Omit<DrawingGeometry, 'attrs'> | undefined> {
+    const drawing = getDrawing(db, id)
+    if (!drawing) return undefined
+    if (drawing.uploadId === null) throw new UploadError('Imporditud joonisel pole DXF-faili, kihte ei saa muuta.')
+    const upload = getUpload(db, drawing.uploadId)
+    if (!upload) throw new UploadError('Joonise DXF-faili ei leitud.')
+    const { lest, wgs, lengthM } = mergeLayers(await readDxf(join(dataDir, upload.storedPath)), layers)
+    return { geomLest: JSON.stringify(lest), geomWgs: JSON.stringify(wgs), lengthM }
+  }
+
   router.patch(
     '/drawings/:id',
     auth,
     json,
-    handled((req, res) => {
+    handled(async (req, res) => {
       const id = Number(req.params.id)
       const edit = parseDrawingEdit(req.body, false)
+      const layers = 'layers' in req.body ? parseLayers(req.body.layers) : null
+      const geometry = layers && (await layersGeometry(id, layers))
+      // No await from here on: the name check and the update must not interleave with another request.
       const current = getDrawing(db, id)
-      if (!current) {
+      if (!current || geometry === undefined) {
         res.status(404).json({ error: 'Joonist ei leitud.' })
         return
       }
@@ -131,7 +148,10 @@ export function drawings(db: DatabaseSync, dataDir: string, sessions: Sessions) 
         res.status(409).json({ error: NAME_TAKEN })
         return
       }
-      updateDrawing(db, id, edit)
+      transaction(db, () => {
+        updateDrawing(db, id, edit)
+        if (geometry) updateDrawingGeometry(db, id, { ...geometry, attrs: { ...current.attrs, DXF_LAYERS: [...new Set(layers)] } })
+      })
       res.json(getDrawing(db, id))
     }),
   )
