@@ -1,10 +1,16 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import type { KeyboardEvent, ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { ADDRESS_SEARCH } from '../config'
+import clearSvg from '../icons/clear.svg?raw'
+import searchSvg from '../icons/search.svg?raw'
 import { SearchResultLayer } from '../map/SearchResultLayer'
-import { searchAddresses } from './addressSearchApi'
-import type { AddressSuggestion } from './addressSearchApi'
+import { type AddressSuggestion, searchAddresses } from './addressSearchApi'
+import { Icon } from './Icon'
+import './AddressSearch.css'
+
+const LIST_ID = 'search-results'
+
+const optionId = (index: number) => `${LIST_ID}-${index}`
 
 function highlightMatch(label: string, query: string): ReactNode[] {
   const words = query.toLowerCase().split(/[\s,]+/).filter((w) => w.length > 1)
@@ -50,9 +56,7 @@ export function AddressSearch({ map }: { map: MapLibreMap | null }) {
   }, [])
 
   useEffect(() => {
-    listRef.current
-      ?.querySelector(`[data-index="${activeIndex}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
+    listRef.current?.children[activeIndex]?.scrollIntoView({ block: 'nearest' })
   }, [activeIndex])
 
   function cancelPending() {
@@ -139,12 +143,10 @@ export function AddressSearch({ map }: { map: MapLibreMap | null }) {
   return (
     <div className="search">
       <div className="search-box">
-        <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="9" cy="9" r="6" />
-          <line x1="13.5" y1="13.5" x2="18" y2="18" />
-        </svg>
+        <Icon svg={searchSvg} className="search-icon" />
         <input
           ref={inputRef}
+          className="search-input"
           type="text"
           value={value}
           title={value || undefined}
@@ -154,7 +156,8 @@ export function AddressSearch({ map }: { map: MapLibreMap | null }) {
           role="combobox"
           aria-expanded={open}
           aria-autocomplete="list"
-          aria-controls="search-results"
+          aria-controls={LIST_ID}
+          aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined}
           onChange={(e) => handleChange(e.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={closeList}
@@ -164,24 +167,21 @@ export function AddressSearch({ map }: { map: MapLibreMap | null }) {
           {busy && <div className="search-spinner" />}
           {!busy && value && (
             <button className="search-clear" type="button" aria-label="Tühjenda otsing" onClick={clear}>
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <line x1="5" y1="5" x2="15" y2="15" />
-                <line x1="15" y1="5" x2="5" y2="15" />
-              </svg>
+              <Icon svg={clearSvg} className="search-clear-icon" />
             </button>
           )}
         </div>
       </div>
       {open && (
-        <ul ref={listRef} id="search-results" className="search-results" role="listbox">
+        <ul ref={listRef} id={LIST_ID} className="search-results" role="listbox">
           {suggestions.length === 0 && <li className="search-empty">Tulemusi ei leitud</li>}
           {suggestions.map((s, i) => (
             <li
               key={`${s.label}-${i}`}
-              data-index={i}
+              id={optionId(i)}
               role="option"
               aria-selected={i === activeIndex}
-              className={i === activeIndex ? 'is-active' : undefined}
+              className={i === activeIndex ? 'search-option is-active' : 'search-option'}
               title={s.label}
               onMouseDown={(e) => {
                 e.preventDefault()

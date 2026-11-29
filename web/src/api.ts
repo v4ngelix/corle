@@ -1,58 +1,7 @@
-/** Backend calls. Errors carry the server's (Estonian) message, ready to show. */
-
 export interface LayerFile {
   id: string
   label: string
   updatedAt: string
-}
-
-async function errorMessage(res: Response): Promise<string> {
-  if (res.status === 413) return 'Fail on liiga suur.'
-  try {
-    const { error } = (await res.json()) as { error?: string }
-    if (error) return error
-  } catch {
-    // Not JSON: fall through to the generic message.
-  }
-  return `Viga (${res.status}).`
-}
-
-async function request(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(path, { credentials: 'same-origin', ...init })
-  if (!res.ok) throw new Error(await errorMessage(res))
-  return res
-}
-
-export async function isLoggedIn(): Promise<boolean> {
-  return (await fetch('/api/auth/me', { credentials: 'same-origin' })).ok
-}
-
-export async function login(password: string): Promise<void> {
-  await request('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  })
-}
-
-export async function logout(): Promise<void> {
-  await request('/api/auth/logout', { method: 'POST' })
-}
-
-export async function listLayerFiles(): Promise<LayerFile[]> {
-  return (await request('/api/layers')).json()
-}
-
-export function layerFileUrl(id: string): string {
-  return `/api/layers/${encodeURIComponent(id)}.gpkg`
-}
-
-export async function uploadLayerFile(id: string, file: File): Promise<void> {
-  await request(`/api/layers/${encodeURIComponent(id)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: file,
-  })
 }
 
 export type DrawingLocation = 'underground' | 'overhead'
@@ -69,14 +18,12 @@ export interface Drawing {
   lengthM: number
   uploadId: number | null
   originalFilename: string | null
-  /** [west, south, east, north] */
-  bbox: [number, number, number, number]
+  bbox: [west: number, south: number, east: number, north: number]
   attrs: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }
 
-/** The fields edited in the form. Empty strings are stored as null. */
 export interface DrawingForm {
   name: string
   municipality: string
@@ -107,41 +54,78 @@ export interface UploadPreview {
   ignored: { points: number; polygons: number; other: number }
 }
 
-function sendJson(method: string, body: unknown): RequestInit {
+async function errorMessage(res: Response): Promise<string> {
+  if (res.status === 413) return 'Fail on liiga suur.'
+  const body = (await res.json().catch(() => null)) as { error?: string } | null
+  return body?.error || `Viga (${res.status}).`
+}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(path, init)
+  if (!res.ok) throw new Error(await errorMessage(res))
+  return res
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json()
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 
-export async function listDrawings(): Promise<Drawing[]> {
-  return (await request('/api/drawings')).json()
+function fileBody(file: File): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }
 }
 
-export async function uploadDxf(file: File): Promise<UploadPreview> {
-  const res = await request(`/api/uploads?filename=${encodeURIComponent(file.name)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: file,
-  })
-  return res.json()
+export async function isLoggedIn(): Promise<boolean> {
+  return (await fetch('/api/auth/me')).ok
 }
 
-export async function saveDrawing(uploadId: number, layers: string[], form: DrawingForm): Promise<Drawing> {
-  return (await request('/api/drawings', sendJson('POST', { uploadId, layers, ...form }))).json()
+export async function login(password: string): Promise<void> {
+  await request('/api/auth/login', jsonBody('POST', { password }))
 }
 
-/** The layers of an already uploaded DXF, read again from the stored file. */
-export async function loadUploadPreview(uploadId: number): Promise<UploadPreview> {
-  return (await request(`/api/uploads/${uploadId}/preview`)).json()
+export async function logout(): Promise<void> {
+  await request('/api/auth/logout', { method: 'POST' })
 }
 
-/** Without `layers` the drawing keeps its geometry. */
-export async function updateDrawing(id: number, form: DrawingForm, layers?: string[]): Promise<Drawing> {
-  return (await request(`/api/drawings/${id}`, sendJson('PATCH', { ...form, layers }))).json()
+export function listLayerFiles(): Promise<LayerFile[]> {
+  return requestJson('/api/layers')
 }
 
-export async function deleteDrawing(id: number): Promise<void> {
-  await request(`/api/drawings/${id}`, { method: 'DELETE' })
+export function layerFileUrl(id: string): string {
+  return `/api/layers/${encodeURIComponent(id)}.gpkg`
+}
+
+export async function uploadLayerFile(id: string, file: File): Promise<void> {
+  await request(`/api/layers/${encodeURIComponent(id)}`, fileBody(file))
+}
+
+export function listDrawings(): Promise<Drawing[]> {
+  return requestJson('/api/drawings')
+}
+
+export function uploadDxf(file: File): Promise<UploadPreview> {
+  return requestJson(`/api/uploads?filename=${encodeURIComponent(file.name)}`, fileBody(file))
+}
+
+export function loadUploadPreview(uploadId: number): Promise<UploadPreview> {
+  return requestJson(`/api/uploads/${uploadId}/preview`)
 }
 
 export function uploadFileUrl(uploadId: number): string {
   return `/api/uploads/${uploadId}/file`
+}
+
+export function saveDrawing(uploadId: number, layers: string[], form: DrawingForm): Promise<Drawing> {
+  return requestJson('/api/drawings', jsonBody('POST', { uploadId, layers, ...form }))
+}
+
+export function updateDrawing(id: number, form: DrawingForm, layers?: string[]): Promise<Drawing> {
+  return requestJson(`/api/drawings/${id}`, jsonBody('PATCH', { ...form, layers }))
+}
+
+export async function deleteDrawing(id: number): Promise<void> {
+  await request(`/api/drawings/${id}`, { method: 'DELETE' })
 }

@@ -1,0 +1,39 @@
+.zoom-control {
+  margin: calc(var(--control-edge) + var(--control-size) + var(--control-gap)) 0 0 var(--control-edge);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.zoom-button {
+  width: var(--control-size);
+  height: var(--control-size);
+  background: none;
+  box-shadow: none;
+  color: var(--color-muted);
+}
+
+.zoom-button:not(:disabled):hover,
+.zoom-button:not(:disabled):active {
+  color: var(--color-ink);
+}
+
+.zoom-button:focus-visible {
+  color: var(--color-accent);
+}
+
+.zoom-button:disabled {
+  color: color-mix(in srgb, var(--color-muted) 25%, transparent);
+}
+
+.maplibregl-ctrl-zoom-out {
+  border-top: 1px solid var(--color-border);
+}
+
+.zoom-icon {
+  display: block;
+  width: 1.8125rem;
+  height: 1.8125rem;
+  margin: auto;
+}

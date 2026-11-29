@@ -1,18 +1,20 @@
 import { useRef } from 'react'
 import { formatDate } from '../surveyDate'
+import './SurveyDateField.css'
 
 export function SurveyDateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const pickerRef = useRef<HTMLInputElement>(null)
   const openPicker = () => {
-    if (navigator.userActivation && !navigator.userActivation.isActive) return
+    if (navigator.userActivation?.isActive === false) return
     pickerRef.current?.showPicker?.()
   }
 
   return (
-    <label className="drawings-field">
+    <label className="field">
       Mõõdistamise kuupäev
-      <span className="drawings-date">
+      <span className="date-field">
         <input
+          className="input date-input"
           type="text"
           readOnly
           value={formatDate(value)}
@@ -23,7 +25,7 @@ export function SurveyDateField({ value, onChange }: { value: string; onChange: 
         />
         <input
           ref={pickerRef}
-          className="drawings-date-picker"
+          className="date-picker"
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -31,7 +33,12 @@ export function SurveyDateField({ value, onChange }: { value: string; onChange: 
           aria-hidden="true"
         />
         {value && (
-          <button type="button" className="drawings-date-clear" aria-label="Eemalda mõõdistamise kuupäev" onClick={() => onChange('')}>
+          <button
+            type="button"
+            className="date-clear"
+            aria-label="Eemalda mõõdistamise kuupäev"
+            onClick={() => onChange('')}
+          >
             ×
           </button>
         )}

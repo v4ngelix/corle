@@ -1,0 +1,18 @@
+.toolbar {
+  position: absolute;
+  top: var(--control-edge);
+  left: var(--control-edge);
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--control-gap);
+  max-width: calc(100dvw - 2 * var(--control-edge));
+  font: 0.875rem/1.4 var(--font-family);
+}
+
+@media (max-width: 47.5em) {
+  .toolbar {
+    right: var(--control-edge);
+    max-width: none;
+  }
+}

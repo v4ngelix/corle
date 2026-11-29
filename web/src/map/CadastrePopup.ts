@@ -1,6 +1,8 @@
 import { type Map as MapLibreMap, type MapMouseEvent, Popup } from 'maplibre-gl'
 import { CADASTRE_POPUP } from '../config'
+import { el } from '../dom'
 import { toMercator } from './wms'
+import './CadastrePopup.css'
 
 type Properties = Record<string, unknown>
 
@@ -25,47 +27,38 @@ async function fetchFeature(point: [number, number], signal: AbortSignal): Promi
   return data.features?.[0]?.properties
 }
 
-function message(text: string): HTMLElement {
-  const node = document.createElement('div')
-  node.textContent = text
-  return node
+function popupBody(...content: (string | Node)[]): HTMLElement {
+  const body = el('div', 'cadastre-body')
+  body.append(...content)
+  return body
 }
 
-function cell(row: HTMLTableRowElement, content: string | Node): void {
-  const td = row.insertCell()
-  td.append(content)
+function registryLink(cadastreId: unknown, text: string): HTMLAnchorElement {
+  const link = el('a', 'cadastre-link', text)
+  link.href = CADASTRE_POPUP.registryUrl + encodeURIComponent(String(cadastreId))
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  return link
 }
 
 function details(props: Properties): HTMLElement {
-  const root = document.createElement('div')
-  const title = document.createElement('div')
-  title.className = 'cadastre-popup-title'
-  title.textContent = 'Katastriüksus'
-
-  const table = document.createElement('table')
+  const table = el('table', 'cadastre-table')
   for (const [field, label] of CADASTRE_POPUP.fields) {
     const value = props[field]
     if (value === null || value === undefined || value === '') continue
+    const content = field === 'kinnistu' && props.tunnus ? registryLink(props.tunnus, String(value)) : String(value)
+    const valueCell = el('td', 'cadastre-value')
+    valueCell.append(content)
     const row = table.insertRow()
-    cell(row, `${label}:`)
-    if (field === 'kinnistu' && props.tunnus) {
-      const link = document.createElement('a')
-      link.href = CADASTRE_POPUP.registryUrl + encodeURIComponent(String(props.tunnus))
-      link.target = '_blank'
-      link.rel = 'noopener noreferrer'
-      link.textContent = String(value)
-      cell(row, link)
-    } else {
-      cell(row, String(value))
-    }
+    row.className = 'cadastre-row'
+    row.append(el('td', 'cadastre-label', `${label}:`), valueCell)
   }
-  root.append(title, table)
-  return root
+  return popupBody(el('div', 'cadastre-title', 'Katastriüksus'), table)
 }
 
 export class CadastrePopup {
   private readonly map: MapLibreMap
-  private readonly popup = new Popup({ className: 'cadastre-popup', maxWidth: '18.75rem' })
+  private readonly popup = new Popup({ maxWidth: '18.75rem' })
   private request?: AbortController
 
   constructor(map: MapLibreMap) {
@@ -85,11 +78,11 @@ export class CadastrePopup {
     let content: HTMLElement
     try {
       const props = await fetchFeature(toMercator(e.lngLat.toArray()), request.signal)
-      content = props ? details(props) : message('Selles punktis puudub katastriüksus.')
+      content = props ? details(props) : popupBody('Selles punktis puudub katastriüksus.')
     } catch (error) {
       if (request.signal.aborted) return
       console.error('Cadastre WFS request failed', error)
-      content = message('Päringu viga.')
+      content = popupBody('Päringu viga.')
     }
     this.popup.setLngLat(e.lngLat).setDOMContent(content).addTo(map)
   }

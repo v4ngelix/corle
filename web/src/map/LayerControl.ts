@@ -1,16 +1,14 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { type Basemap, type LayerGroup, legendColor, type Overlay } from '../config'
+import { el, icon } from '../dom'
+import layersSvg from '../icons/layers.svg?raw'
 import { type LayerState, saveLayerState } from './layerState'
 import { setOverlayVisible } from './overlays'
 import { zoomToShow } from './overlayZoom'
 import { PopupControl } from './PopupControl'
+import './LayerControl.css'
 
-const LAYERS_ICON =
-  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-  '<path d="M12 3 2 8.5 12 14l10-5.5L12 3z"/>' +
-  '<path d="m2 13 10 5.5L22 13"/>' +
-  '<path d="m2 17.5 10 5.5 10-5.5"/>' +
-  '</svg>'
+const LAYERS_ICON = icon(layersSvg, 'map-button-icon')
 
 export class LayerControl extends PopupControl {
   private readonly basemaps: Basemap[]
@@ -32,36 +30,25 @@ export class LayerControl extends PopupControl {
   }
 
   private basemapFieldset(map: MapLibreMap): HTMLElement {
-    const fieldset = document.createElement('fieldset')
+    const fieldset = el('fieldset')
+    fieldset.append(el('legend', undefined, 'Aluskaardid'))
 
-    const legend = document.createElement('legend')
-    legend.textContent = 'Aluskaardid'
-    fieldset.append(legend)
-
-    this.basemaps.forEach((basemap) => {
-      const input = document.createElement('input')
-      input.type = 'radio'
+    for (const basemap of this.basemaps) {
+      const { label, input } = choice('radio', basemap.label)
       input.name = 'basemap'
-      input.value = basemap.id
       input.checked = basemap.id === this.state.basemap
       input.addEventListener('change', () => this.selectBasemap(map, basemap.id))
-
-      const label = document.createElement('label')
-      label.append(input, basemap.label)
       fieldset.append(label)
-    })
+    }
 
     return fieldset
   }
 
   private overlayFieldset(map: MapLibreMap): HTMLElement {
-    const fieldset = document.createElement('fieldset')
-    fieldset.className = 'overlay-tree'
-
-    const root = checkbox('Kihid')
+    const fieldset = el('fieldset', 'overlay-tree')
+    const root = choice('checkbox', 'Kihid')
     root.label.classList.add('overlay-root')
-    const list = document.createElement('div')
-    list.className = 'overlay-list'
+    const list = el('div', 'overlay-list')
     fieldset.append(root.label, list)
 
     const byId = new Map(this.overlays.map((o) => [o.id, o]))
@@ -82,21 +69,19 @@ export class LayerControl extends PopupControl {
     }
 
     for (const group of this.groups) {
-      const header = checkbox(group.label)
+      const header = choice('checkbox', group.label)
       header.label.classList.add('overlay-group-label')
-      const children = document.createElement('div')
-      children.className = 'overlay-list'
+      const children = el('div', 'overlay-list')
       children.id = `overlay-group-${group.id}`
 
-      const row = document.createElement('div')
-      row.className = 'overlay-group'
+      const row = el('div', 'overlay-group')
       row.append(header.label, collapseButton(group.label, children))
       list.append(row, children)
 
       const childInputs = group.overlays.flatMap((id) => {
         const overlay = byId.get(id)
         if (!overlay) return []
-        const { label, input } = checkbox(overlay.label)
+        const { label, input } = choice('checkbox', overlay.label)
         const color = group.legend ? legendColor(overlay) : undefined
         if (color) input.after(swatch(color))
         input.value = overlay.id
@@ -138,26 +123,24 @@ export class LayerControl extends PopupControl {
   }
 }
 
-function checkbox(text: string): { label: HTMLLabelElement; input: HTMLInputElement } {
-  const input = document.createElement('input')
-  input.type = 'checkbox'
-  const label = document.createElement('label')
+function choice(type: 'checkbox' | 'radio', text: string): { label: HTMLLabelElement; input: HTMLInputElement } {
+  const input = el('input')
+  input.type = type
+  const label = el('label', 'choice')
   label.append(input, text)
   return { label, input }
 }
 
 function swatch(color: string): HTMLSpanElement {
-  const span = document.createElement('span')
-  span.className = 'overlay-swatch'
+  const span = el('span', 'overlay-swatch')
   span.style.background = color
   span.setAttribute('aria-hidden', 'true')
   return span
 }
 
 function collapseButton(groupLabel: string, target: HTMLElement): HTMLButtonElement {
-  const button = document.createElement('button')
+  const button = el('button', 'overlay-group-toggle')
   button.type = 'button'
-  button.className = 'overlay-group-toggle'
   button.setAttribute('aria-expanded', 'true')
   button.setAttribute('aria-controls', target.id)
   button.setAttribute('aria-label', groupLabel)
@@ -168,7 +151,6 @@ function collapseButton(groupLabel: string, target: HTMLElement): HTMLButtonElem
   return button
 }
 
-/** Warns when an overlay is listed in no group or in several, or a group names an unknown overlay. */
 function checkGroups(overlays: Overlay[], groups: LayerGroup[]): void {
   const listed = groups.flatMap((g) => g.overlays)
   for (const o of overlays) {

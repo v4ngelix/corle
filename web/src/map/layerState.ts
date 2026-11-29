@@ -30,7 +30,7 @@ export function loadLayerState(): LayerState {
 export function saveLayerState(state: LayerState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Storage unavailable (private mode, quota): selection just won't persist.
+  } catch (error) {
+    console.warn('Layer selection could not be saved', error)
   }
 }

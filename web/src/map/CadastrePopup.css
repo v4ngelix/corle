@@ -1,0 +1,40 @@
+.cadastre-body {
+  max-height: 22rem;
+  overflow: auto;
+  font: 0.75rem/1.3 var(--font-family);
+}
+
+.cadastre-title {
+  display: inline-block;
+  margin-bottom: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  background: #005aa3;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.cadastre-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow-wrap: break-word;
+}
+
+.cadastre-row:not(:first-child) {
+  border-top: 1px solid #eeeeee;
+}
+
+.cadastre-label,
+.cadastre-value {
+  padding: 0.25rem;
+  vertical-align: top;
+}
+
+.cadastre-label {
+  width: 40%;
+  font-weight: 600;
+}
+
+.cadastre-link {
+  color: #005aa3;
+}

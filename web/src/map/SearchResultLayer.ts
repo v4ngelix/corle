@@ -1,7 +1,15 @@
-import { LngLatBounds, Marker, Popup } from 'maplibre-gl'
-import type { GeoJSONSource, GeoJSONSourceSpecification, Map as MapLibreMap } from 'maplibre-gl'
+import {
+  type GeoJSONSource,
+  type GeoJSONSourceSpecification,
+  LngLatBounds,
+  type Map as MapLibreMap,
+  Marker,
+  Popup,
+} from 'maplibre-gl'
 import { ADDRESS_SEARCH } from '../config'
 import type { AddressSuggestion } from '../components/addressSearchApi'
+import { el } from '../dom'
+import './SearchResultLayer.css'
 
 const EXTENT_ID = 'search-extent'
 
@@ -17,8 +25,7 @@ export class SearchResultLayer {
   show({ label, lngLat, extent }: AddressSuggestion): void {
     this.clear()
 
-    const element = document.createElement('div')
-    element.className = 'search-pin'
+    const element = el('div', 'search-pin')
     const popup = new Popup({ offset: 12 }).setText(label)
     this.marker = new Marker({ element }).setLngLat(lngLat).setPopup(popup).addTo(this.map)
 

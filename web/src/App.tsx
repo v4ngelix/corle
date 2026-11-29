@@ -1,24 +1,24 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { AddressSearch } from './components/AddressSearch'
 import { DrawingsPanel } from './components/DrawingsPanel'
 import { Logo } from './components/Logo'
 import { MapView } from './map/MapView'
+import './App.css'
 
 export default function App() {
   const [map, setMap] = useState<MapLibreMap | null>(null)
-  const [loggedIn, setLoggedIn] = useState(false)
   const [drawingsOpen, setDrawingsOpen] = useState(false)
-  const openDrawings = useCallback(() => setDrawingsOpen(true), [])
+  const closeDrawings = () => setDrawingsOpen(false)
 
   return (
     <>
-      <MapView onReady={setMap} onLoginChange={setLoggedIn} onOpenDrawings={openDrawings} />
-      <div className="map-controls-container">
+      <MapView onReady={setMap} onLogout={closeDrawings} onOpenDrawings={() => setDrawingsOpen(true)} />
+      <div className="toolbar">
         <Logo />
         <AddressSearch map={map} />
       </div>
-      {map && loggedIn && drawingsOpen && <DrawingsPanel map={map} onClose={() => setDrawingsOpen(false)} />}
+      {map && drawingsOpen && <DrawingsPanel map={map} onClose={closeDrawings} />}
     </>
   )
 }

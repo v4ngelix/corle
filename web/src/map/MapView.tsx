@@ -1,8 +1,6 @@
-import { addProtocol, MapLibreMap } from 'maplibre-gl'
-import type { LayerSpecification, SourceSpecification } from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
+import { addProtocol, type LayerSpecification, MapLibreMap, type SourceSpecification } from 'maplibre-gl'
 import { Protocol } from 'pmtiles'
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import './worker'
 import { BASEMAPS, LAYER_GROUPS, MAX_BOUNDS, MAX_ZOOM, OVERLAYS, TILE_LAYERS } from '../config'
 import { CadastrePopup } from './CadastrePopup'
@@ -14,6 +12,7 @@ import { UploadControl } from './UploadControl'
 import { loadView, saveView } from './viewHash'
 import { WmsImageUpdater } from './wms'
 import { ZoomControl } from './ZoomControl'
+import './MapView.css'
 
 addProtocol('pmtiles', new Protocol().tile)
 
@@ -42,16 +41,18 @@ function buildLayers(state: LayerState): LayerSpecification[] {
 
 interface MapViewProps {
   onReady: (map: MapLibreMap | null) => void
-  onLoginChange: (loggedIn: boolean) => void
+  onLogout: () => void
   onOpenDrawings: () => void
 }
 
-export function MapView({ onReady, onLoginChange, onOpenDrawings }: MapViewProps) {
+export function MapView({ onReady, onLogout, onOpenDrawings }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const ready = useEffectEvent(onReady)
+  const loggedOut = useEffectEvent(onLogout)
+  const openDrawings = useEffectEvent(onOpenDrawings)
 
   useEffect(() => {
     const layerState = loadLayerState()
-    const layers = buildLayers(layerState)
     const view = loadView()
     const map = new MapLibreMap({
       container: containerRef.current!,
@@ -59,7 +60,7 @@ export function MapView({ onReady, onLoginChange, onOpenDrawings }: MapViewProps
       zoom: view.zoom,
       maxZoom: MAX_ZOOM,
       maxBounds: MAX_BOUNDS,
-      style: { version: 8, sources, layers },
+      style: { version: 8, sources, layers: buildLayers(layerState) },
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
@@ -71,24 +72,28 @@ export function MapView({ onReady, onLoginChange, onOpenDrawings }: MapViewProps
     map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
     map.doubleClickZoom.disable()
-    new CadastrePopup(map)
     map.on('moveend', () => saveView(map))
+    new CadastrePopup(map)
     for (const overlay of OVERLAYS) {
       if (overlay.kind === 'wms' && !overlay.tiled) new WmsImageUpdater(map, overlay)
     }
     map.addControl(new ZoomControl(), 'top-left')
     map.addControl(new LocateControl(), 'top-right')
     map.addControl(
-      new UploadControl({ onLayerUpdated: () => reloadStaticLayers(map), onLoginChange, onOpenDrawings }),
+      new UploadControl({
+        onLayerUpdated: () => reloadStaticLayers(map),
+        onLogout: () => loggedOut(),
+        onOpenDrawings: () => openDrawings(),
+      }),
       'top-right',
     )
     map.addControl(new LayerControl(BASEMAPS, OVERLAYS, LAYER_GROUPS, layerState), 'top-right')
-    onReady(map)
+    ready(map)
     return () => {
-      onReady(null)
+      ready(null)
       map.remove()
     }
-  }, [onReady, onLoginChange, onOpenDrawings])
+  }, [])
 
   return <div ref={containerRef} className="map" />
 }

@@ -1,6 +1,9 @@
+import { el } from './dom'
+import './toast.css'
+
 export type ToastKind = 'info' | 'ok' | 'error'
 
-const DURATION_MS: Record<ToastKind, number> = { info: 0, ok: 4000, error: 8000 }
+const AUTO_DISMISS_MS: Partial<Record<ToastKind, number>> = { ok: 4000, error: 8000 }
 
 export interface Toast {
   dismiss: () => void
@@ -9,25 +12,17 @@ export interface Toast {
 let region: HTMLElement | undefined
 
 function toastRegion(): HTMLElement {
-  if (!region) {
-    region = document.createElement('div')
-    region.className = 'toast-region'
-    document.body.append(region)
-  }
+  region ??= document.body.appendChild(el('div', 'toast-region'))
   return region
 }
 
 export function showToast(text: string, kind: ToastKind = 'ok'): Toast {
-  const toast = document.createElement('div')
-  toast.className = `toast toast-${kind}`
+  const toast = el('div', `toast toast-${kind}`, text)
   toast.setAttribute('role', kind === 'error' ? 'alert' : 'status')
-  toast.textContent = text
 
-  const close = document.createElement('button')
+  const close = el('button', 'toast-close', '×')
   close.type = 'button'
-  close.className = 'toast-close'
   close.setAttribute('aria-label', 'Sulge')
-  close.textContent = '×'
   toast.append(close)
 
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -36,7 +31,8 @@ export function showToast(text: string, kind: ToastKind = 'ok'): Toast {
     toast.remove()
   }
   close.addEventListener('click', dismiss)
-  if (DURATION_MS[kind]) timer = setTimeout(dismiss, DURATION_MS[kind])
+  const duration = AUTO_DISMISS_MS[kind]
+  if (duration) timer = setTimeout(dismiss, duration)
 
   toastRegion().append(toast)
   return { dismiss }

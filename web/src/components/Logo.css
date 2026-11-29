@@ -1,0 +1,43 @@
+.logo {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-size);
+  min-width: 4.6875rem;
+  box-sizing: border-box;
+  padding: 0 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+}
+
+.logo-link {
+  display: flex;
+  min-width: 0;
+}
+
+.logo-image {
+  display: block;
+  max-width: 100%;
+  max-height: 1.5rem;
+}
+
+@media (min-width: 61.875em) {
+  .logo {
+    padding: 0 0.75rem;
+  }
+}
+
+@media (max-width: 47.5em) {
+  .logo {
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 0 0.375rem;
+  }
+
+  .logo-image {
+    max-height: 1.125rem;
+  }
+}

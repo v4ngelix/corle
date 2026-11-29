@@ -1,0 +1,10 @@
+.search-pin {
+  width: 1.125rem;
+  height: 1.125rem;
+  box-sizing: border-box;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 4px rgba(229, 57, 53, 0.25);
+  cursor: pointer;
+}

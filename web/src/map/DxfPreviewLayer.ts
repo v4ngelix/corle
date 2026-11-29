@@ -1,12 +1,16 @@
-import { LngLatBounds } from 'maplibre-gl'
-import type { GeoJSONSource, GeoJSONSourceSpecification, Map as MapLibreMap, PaddingOptions } from 'maplibre-gl'
+import {
+  type GeoJSONSource,
+  type GeoJSONSourceSpecification,
+  LngLatBounds,
+  type Map as MapLibreMap,
+  type PaddingOptions,
+} from 'maplibre-gl'
 import type { PreviewLayer } from '../api'
 
 const SOURCE = 'dxf-preview'
 const CONTEXT = 'dxf-preview-context'
 const SELECTED = 'dxf-preview-selected'
 
-/** Lines of an uploaded DXF: chosen layers in red, the rest thin grey for context. */
 export class DxfPreviewLayer {
   private readonly map: MapLibreMap
 
@@ -44,7 +48,6 @@ export class DxfPreviewLayer {
     })
   }
 
-  /** Zooms to the chosen layers, or to the whole file while none is chosen. */
   fit(layers: PreviewLayer[], selected: Set<string>, padding: PaddingOptions): void {
     const usable = layers.filter((l) => l.inEstonia)
     const chosen = usable.filter((l) => selected.has(l.name))

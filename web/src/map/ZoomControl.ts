@@ -1,4 +1,8 @@
-import { NavigationControl } from 'maplibre-gl'
+import { type Map as MapLibreMap, NavigationControl } from 'maplibre-gl'
+import { icon } from '../dom'
+import zoomInSvg from '../icons/zoom-in.svg?raw'
+import zoomOutSvg from '../icons/zoom-out.svg?raw'
+import './ZoomControl.css'
 
 const EPSILON = 1e-6
 
@@ -14,5 +18,15 @@ export class ZoomControl extends NavigationControl {
       this._zoomInButton.setAttribute('aria-disabled', String(isMax))
       this._zoomOutButton.setAttribute('aria-disabled', String(isMin))
     }
+  }
+
+  override onAdd(map: MapLibreMap): HTMLElement {
+    const container = super.onAdd(map)
+    container.classList.add('zoom-control')
+    this._zoomInButton.classList.add('zoom-button')
+    this._zoomInButton.innerHTML = icon(zoomInSvg, 'zoom-icon')
+    this._zoomOutButton.classList.add('zoom-button')
+    this._zoomOutButton.innerHTML = icon(zoomOutSvg, 'zoom-icon')
+    return container
   }
 }

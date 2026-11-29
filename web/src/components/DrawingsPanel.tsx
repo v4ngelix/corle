@@ -1,11 +1,13 @@
-import { LngLatBounds, type Map as MapLibreMap, type PaddingOptions } from 'maplibre-gl'
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Map as MapLibreMap, PaddingOptions } from 'maplibre-gl'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   deleteDrawing,
   type Drawing,
   type DrawingForm,
+  type DrawingLocation,
   listDrawings,
   loadUploadPreview,
+  type PreviewLayer,
   saveDrawing,
   updateDrawing,
   uploadDxf,
@@ -13,12 +15,12 @@ import {
   type UploadPreview,
 } from '../api'
 import { DxfPreviewLayer } from '../map/DxfPreviewLayer'
-import { hideDrawing, reloadDrawings } from '../map/overlays'
+import { reloadDrawings, setHiddenDrawing } from '../map/overlays'
 import { formatDate } from '../surveyDate'
 import { showToast } from '../toast'
 import { SurveyDateField } from './SurveyDateField'
+import './DrawingsPanel.css'
 
-/** DXF layers on offer and the ones ticked. */
 interface LayerPick {
   preview: UploadPreview
   selected: Set<string>
@@ -27,12 +29,23 @@ interface LayerPick {
 type Mode =
   | { kind: 'list' }
   | { kind: 'upload'; pick: LayerPick; form: DrawingForm }
-  /** `pick` is null for imported drawings, which have no DXF. */
   | { kind: 'edit'; drawing: Drawing; pick: LayerPick | null; form: DrawingForm }
 
-const LOCATION_LABELS = { underground: 'Maa-alune', overhead: 'Õhuliin' }
+const TITLES: Record<Mode['kind'], string> = {
+  list: 'Teostusjoonised',
+  upload: 'Lisa teostusjoonis',
+  edit: 'Muuda teostusjoonist',
+}
+
+const LOCATION_LABELS: Record<DrawingLocation, string> = { underground: 'Maa-alune', overhead: 'Õhuliin' }
 
 const EMPTY_FORM: DrawingForm = { name: '', municipality: '', settlement: '', location: '', surveyor: '', surveyedOn: '' }
+
+const numberFormat = new Intl.NumberFormat('et-EE', { maximumFractionDigits: 1 })
+
+function formatLength(m: number): string {
+  return m < 1000 ? `${Math.round(m)} m` : `${numberFormat.format(m / 1000)} km`
+}
 
 function formOf(d: Drawing): DrawingForm {
   return {
@@ -45,10 +58,27 @@ function formOf(d: Drawing): DrawingForm {
   }
 }
 
-const numberFormat = new Intl.NumberFormat('et-EE', { maximumFractionDigits: 1 })
+function matches(d: Drawing, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  return [d.name, d.municipality, d.settlement, d.surveyor, d.originalFilename].some((v) => v?.toLowerCase().includes(q))
+}
 
-function formatLength(m: number): string {
-  return m < 1000 ? `${Math.round(m)} m` : `${numberFormat.format(m / 1000)} km`
+function placeOf(d: Drawing): string {
+  return [d.settlement, d.municipality].filter(Boolean).join(', ')
+}
+
+function detailsOf(d: Drawing): string {
+  return [LOCATION_LABELS[d.location], d.surveyedOn && formatDate(d.surveyedOn), formatLength(d.lengthM)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function layerSummary(layer: PreviewLayer): string {
+  if (!layer.inEstonia) return 'väljaspool Eestit'
+  return [`${layer.lines} joont`, formatLength(layer.lengthM), layer.swapped && 'X/Y parandatud']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function ignoredText({ points, polygons, other }: UploadPreview['ignored']): string {
@@ -60,19 +90,32 @@ function ignoredText({ points, polygons, other }: UploadPreview['ignored']): str
   return parts.length ? `Eiratud: ${parts.join(', ')}.` : ''
 }
 
-function matches(d: Drawing, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  return [d.name, d.municipality, d.settlement, d.surveyor, d.originalFilename].some((v) => v?.toLowerCase().includes(q))
+function toggled(set: Set<string>, value: string): Set<string> {
+  const next = new Set(set)
+  if (next.has(value)) next.delete(value)
+  else next.add(value)
+  return next
+}
+
+function selectedLayerNames({ preview, selected }: LayerPick): string[] {
+  if (selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
+  return preview.layers.filter((l) => selected.has(l.name)).map((l) => l.name)
+}
+
+async function loadSavedPick(uploadId: number, drawing: Drawing): Promise<LayerPick> {
+  const preview = await loadUploadPreview(uploadId)
+  const saved = Array.isArray(drawing.attrs.DXF_LAYERS) ? (drawing.attrs.DXF_LAYERS as string[]) : []
+  const available = new Set(preview.layers.map((l) => l.name))
+  return { preview, selected: new Set(saved.filter((name) => available.has(name))) }
 }
 
 function FormFields({ form, onChange }: { form: DrawingForm; onChange: (form: DrawingForm) => void }) {
-  const field = (key: keyof DrawingForm, label: string, props: { type?: string; required?: boolean } = {}) => (
-    <label className="drawings-field">
+  const textField = (key: keyof DrawingForm, label: string, required = false) => (
+    <label className="field">
       {label}
       <input
-        type={props.type ?? 'text'}
-        required={props.required}
+        className="input"
+        required={required}
         value={form[key]}
         onChange={(e) => onChange({ ...form, [key]: e.target.value })}
       />
@@ -80,50 +123,112 @@ function FormFields({ form, onChange }: { form: DrawingForm; onChange: (form: Dr
   )
   return (
     <>
-      {field('name', 'Nimi', { required: true })}
-      {field('municipality', 'Omavalitsus')}
-      {field('settlement', 'Asustusüksus')}
+      {textField('name', 'Nimi', true)}
+      {textField('municipality', 'Omavalitsus')}
+      {textField('settlement', 'Asustusüksus')}
       <fieldset className="drawings-location">
         <legend>Asukoht</legend>
-        {(['underground', 'overhead'] as const).map((value) => (
-          <label key={value}>
+        {(['underground', 'overhead'] as const).map((location) => (
+          <label key={location} className="choice">
             <input
               type="radio"
               name="location"
               required
-              checked={form.location === value}
-              onChange={() => onChange({ ...form, location: value })}
+              checked={form.location === location}
+              onChange={() => onChange({ ...form, location })}
             />
-            {LOCATION_LABELS[value]}
+            {LOCATION_LABELS[location]}
           </label>
         ))}
       </fieldset>
-      {field('surveyor', 'Mõõdistaja')}
+      {textField('surveyor', 'Mõõdistaja')}
       <SurveyDateField value={form.surveyedOn} onChange={(surveyedOn) => onChange({ ...form, surveyedOn })} />
     </>
   )
 }
 
-/** Logged-in side panel: list, upload, edit and delete of the as-built drawings. */
+interface LayerPickerProps {
+  pick: LayerPick
+  onToggle: (name: string) => void
+  onZoom: () => void
+}
+
+function LayerPicker({ pick, onToggle, onZoom }: LayerPickerProps) {
+  const selectedLength = pick.preview.layers
+    .filter((l) => pick.selected.has(l.name))
+    .reduce((sum, l) => sum + l.lengthM, 0)
+  return (
+    <>
+      <p className="meta">{pick.preview.filename}</p>
+      <fieldset>
+        <legend>Vali võrgu kihid</legend>
+        {pick.preview.layers.map((layer) => (
+          <label key={layer.name} className={`choice drawings-layer${layer.inEstonia ? '' : ' is-disabled'}`}>
+            <input
+              type="checkbox"
+              disabled={!layer.inEstonia}
+              checked={pick.selected.has(layer.name)}
+              onChange={() => onToggle(layer.name)}
+            />
+            <span className="drawings-layer-name">{layer.name}</span>
+            <span className="meta">{layerSummary(layer)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="meta drawings-info">
+        Valitud kokku: {formatLength(selectedLength)}. {ignoredText(pick.preview.ignored)}
+      </p>
+      <button type="button" className="button" onClick={onZoom}>
+        Suumi valikule
+      </button>
+    </>
+  )
+}
+
+interface DrawingItemProps {
+  drawing: Drawing
+  busy: boolean
+  onZoom: () => void
+  onEdit: () => void
+  onRemove: () => void
+}
+
+function DrawingItem({ drawing, busy, onZoom, onEdit, onRemove }: DrawingItemProps) {
+  return (
+    <li className="drawings-entry">
+      <button type="button" className="drawings-summary" title="Suumi joonisele" onClick={onZoom}>
+        <span className="drawings-name">{drawing.name}</span>
+        <span className="meta">{placeOf(drawing)}</span>
+        <span className="meta">{detailsOf(drawing)}</span>
+      </button>
+      <div className="actions">
+        <button type="button" className="button" disabled={busy} onClick={onEdit}>
+          Muuda
+        </button>
+        {drawing.uploadId !== null && (
+          <a className="button" href={uploadFileUrl(drawing.uploadId)} download>
+            Algne fail
+          </a>
+        )}
+        <button type="button" className="button" disabled={busy} onClick={onRemove}>
+          Kustuta
+        </button>
+      </div>
+    </li>
+  )
+}
+
 export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () => void }) {
   const [drawings, setDrawings] = useState<Drawing[]>([])
   const [filter, setFilter] = useState('')
   const [mode, setMode] = useState<Mode>({ kind: 'list' })
   const [busy, setBusy] = useState(false)
   const panelRef = useRef<HTMLElement>(null)
-  const preview = useMemo(() => new DxfPreviewLayer(map), [map])
+  const previewLayer = useMemo(() => new DxfPreviewLayer(map), [map])
 
-  /** Keeps fitted features out from under the panel. */
-  const padding = useCallback((): PaddingOptions => {
-    const rect = panelRef.current?.getBoundingClientRect()
-    const base = { top: 60, bottom: 40, left: 40, right: 40 }
-    if (!rect) return base
-    return rect.top > window.innerHeight / 3
-      ? { ...base, bottom: window.innerHeight - rect.top + 20 }
-      : { ...base, right: window.innerWidth - rect.left + 20 }
-  }, [])
-
-  const load = async () => setDrawings(await listDrawings())
+  const pick = mode.kind === 'list' ? null : mode.pick
+  const preview = pick?.preview
+  const hiddenDrawingId = mode.kind === 'edit' && mode.pick ? mode.drawing.id : null
 
   useEffect(() => {
     let active = true
@@ -135,30 +240,34 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     }
   }, [])
 
-  const pick = mode.kind === 'list' ? null : mode.pick
-  const uploadPreview = pick?.preview
-  const selected = pick?.selected
-  /** Upload starts from the whole file, edit from the saved layers. */
-  const initialFit = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (pick) previewLayer.show(pick.preview.layers, pick.selected)
+  }, [previewLayer, pick])
 
   useEffect(() => {
-    if (!uploadPreview || !selected) return
-    preview.show(uploadPreview.layers, selected)
-  }, [preview, uploadPreview, selected])
+    if (!preview) return
+    return () => previewLayer.clear()
+  }, [previewLayer, preview])
 
   useEffect(() => {
-    if (!uploadPreview) return
-    preview.fit(uploadPreview.layers, initialFit.current, padding())
-    return () => preview.clear()
-  }, [preview, uploadPreview, padding])
+    if (hiddenDrawingId === null) return
+    setHiddenDrawing(map, hiddenDrawingId)
+    return () => setHiddenDrawing(map, null)
+  }, [map, hiddenDrawingId])
 
-  const repicking = mode.kind === 'edit' && mode.pick ? mode.drawing.id : null
+  const fitPadding = (): PaddingOptions => {
+    const base = { top: 60, bottom: 40, left: 40, right: 40 }
+    const panel = panelRef.current?.getBoundingClientRect()
+    if (!panel) return base
+    const isBottomSheet = panel.top > window.innerHeight / 3
+    return isBottomSheet
+      ? { ...base, bottom: window.innerHeight - panel.top + 20 }
+      : { ...base, right: window.innerWidth - panel.left + 20 }
+  }
 
-  useEffect(() => {
-    if (repicking === null) return
-    hideDrawing(map, repicking)
-    return () => hideDrawing(map, null)
-  }, [map, repicking])
+  const zoomToPick = (target: LayerPick) => previewLayer.fit(target.preview.layers, target.selected, fitPadding())
+
+  const zoomToDrawing = (d: Drawing) => map.fitBounds(d.bbox, { padding: fitPadding(), maxZoom: 18 })
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -171,97 +280,77 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     }
   }
 
+  const refresh = async () => {
+    reloadDrawings(map)
+    setDrawings(await listDrawings())
+  }
+
   const onFile = (file: File) =>
     run(async () => {
-      const result = await uploadDxf(file)
-      const name = file.name.replace(/\.dxf$/i, '')
-      initialFit.current = new Set()
-      setMode({ kind: 'upload', pick: { preview: result, selected: new Set() }, form: { ...EMPTY_FORM, name } })
+      const uploadPick = { preview: await uploadDxf(file), selected: new Set<string>() }
+      setMode({ kind: 'upload', pick: uploadPick, form: { ...EMPTY_FORM, name: file.name.replace(/\.dxf$/i, '') } })
+      zoomToPick(uploadPick)
     })
 
-  const onEdit = (d: Drawing) =>
+  const onEdit = (drawing: Drawing) =>
     run(async () => {
-      let pick: LayerPick | null = null
-      if (d.uploadId !== null) {
-        const result = await loadUploadPreview(d.uploadId)
-        const saved = Array.isArray(d.attrs.DXF_LAYERS) ? (d.attrs.DXF_LAYERS as string[]) : []
-        pick = { preview: result, selected: new Set(saved.filter((n) => result.layers.some((l) => l.name === n))) }
-        initialFit.current = pick.selected
-      }
-      setMode({ kind: 'edit', drawing: d, pick, form: formOf(d) })
+      const savedPick = drawing.uploadId === null ? null : await loadSavedPick(drawing.uploadId, drawing)
+      setMode({ kind: 'edit', drawing, pick: savedPick, form: formOf(drawing) })
+      if (savedPick) zoomToPick(savedPick)
     })
 
-  const toggleLayer = (name: string) => {
-    if (mode.kind === 'list' || !mode.pick) return
-    const next = new Set(mode.pick.selected)
-    if (next.has(name)) next.delete(name)
-    else next.add(name)
-    setMode({ ...mode, pick: { ...mode.pick, selected: next } })
+  const onRemove = (drawing: Drawing) => {
+    if (!window.confirm(`Kustutada teostusjoonis „${drawing.name}“? Ka algne fail kustutatakse.`)) return
+    void run(async () => {
+      await deleteDrawing(drawing.id)
+      showToast(`„${drawing.name}“ kustutatud.`)
+      await refresh()
+    })
   }
 
-  /** Ticked layers in file order; throws if none is ticked. */
-  const chosenLayers = ({ preview, selected }: LayerPick): string[] => {
-    if (selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
-    return preview.layers.map((l) => l.name).filter((n) => selected.has(n))
-  }
+  const toggleLayer = (name: string) =>
+    setMode((current) =>
+      current.kind === 'list' || !current.pick
+        ? current
+        : { ...current, pick: { ...current.pick, selected: toggled(current.pick.selected, name) } },
+    )
 
-  const setForm = (form: DrawingForm) => {
-    if (mode.kind !== 'list') setMode({ ...mode, form })
-  }
+  const setForm = (form: DrawingForm) => setMode((current) => (current.kind === 'list' ? current : { ...current, form }))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (mode.kind === 'list') return
     void run(async () => {
       if (mode.kind === 'upload') {
-        const saved = await saveDrawing(mode.pick.preview.uploadId, chosenLayers(mode.pick), mode.form)
+        const saved = await saveDrawing(mode.pick.preview.uploadId, selectedLayerNames(mode.pick), mode.form)
         showToast(`„${saved.name}“ salvestatud.`)
       } else {
-        const saved = await updateDrawing(mode.drawing.id, mode.form, mode.pick ? chosenLayers(mode.pick) : undefined)
+        const layers = mode.pick ? selectedLayerNames(mode.pick) : undefined
+        const saved = await updateDrawing(mode.drawing.id, mode.form, layers)
         showToast(`„${saved.name}“ muudetud.`)
       }
       setMode({ kind: 'list' })
-      reloadDrawings(map)
-      await load()
+      await refresh()
     })
-  }
-
-  const remove = (d: Drawing) => {
-    if (!window.confirm(`Kustutada teostusjoonis „${d.name}“? Ka algne fail kustutatakse.`)) return
-    void run(async () => {
-      await deleteDrawing(d.id)
-      showToast(`„${d.name}“ kustutatud.`)
-      reloadDrawings(map)
-      await load()
-    })
-  }
-
-  const zoomTo = (d: Drawing) => {
-    const [w, s, e, n] = d.bbox
-    map.fitBounds(new LngLatBounds([w, s], [e, n]), { padding: padding(), maxZoom: 18 })
   }
 
   const visible = drawings.filter((d) => matches(d, filter))
-  const selectedLength = pick
-    ? pick.preview.layers.filter((l) => pick.selected.has(l.name)).reduce((sum, l) => sum + l.lengthM, 0)
-    : 0
+  const count = visible.length === drawings.length ? `${drawings.length}` : `${visible.length} / ${drawings.length}`
 
   return (
     <aside ref={panelRef} className="drawings-panel" aria-label="Teostusjoonised">
       <header className="drawings-header">
-        <h2>
-          {mode.kind === 'upload' ? 'Lisa teostusjoonis' : mode.kind === 'edit' ? 'Muuda teostusjoonist' : 'Teostusjoonised'}
-        </h2>
+        <h2 className="drawings-title">{TITLES[mode.kind]}</h2>
         <button type="button" className="drawings-close" aria-label="Sulge" onClick={onClose}>
           ×
         </button>
       </header>
 
       <div className="drawings-body">
-        {mode.kind === 'list' && (
+        {mode.kind === 'list' ? (
           <>
             <div className="drawings-toolbar">
-              <label className={`upload-button${busy ? ' is-disabled' : ''}`}>
+              <label className={busy ? 'button is-disabled' : 'button'}>
                 {busy ? 'Loen faili…' : 'Lisa teostusjoonis (DXF)'}
                 <input
                   type="file"
@@ -277,100 +366,35 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
               </label>
               <input
                 type="search"
-                className="drawings-filter"
+                className="input"
                 placeholder="Otsi nime, küla, valla järgi"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
             </div>
-            <p className="upload-info">
-              {visible.length === drawings.length ? `${drawings.length} joonist` : `${visible.length} / ${drawings.length} joonist`}
-            </p>
+            <p className="meta drawings-info">{count} joonist</p>
             <ul className="drawings-list">
-              {visible.map((d) => (
-                <li key={d.id}>
-                  <button type="button" className="drawings-item" onClick={() => zoomTo(d)} title="Suumi joonisele">
-                    <span className="upload-name">{d.name}</span>
-                    <span className="upload-meta">
-                      {[d.settlement, d.municipality].filter(Boolean).join(', ')}
-                    </span>
-                    <span className="upload-meta">
-                      {[LOCATION_LABELS[d.location], d.surveyedOn && formatDate(d.surveyedOn), formatLength(d.lengthM)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </button>
-                  <div className="upload-actions">
-                    <button
-                      type="button"
-                      className="upload-button"
-                      disabled={busy}
-                      onClick={() => void onEdit(d)}
-                    >
-                      Muuda
-                    </button>
-                    {d.uploadId !== null && (
-                      <a className="upload-button" href={uploadFileUrl(d.uploadId)} download>
-                        Algne fail
-                      </a>
-                    )}
-                    <button type="button" className="upload-button" disabled={busy} onClick={() => remove(d)}>
-                      Kustuta
-                    </button>
-                  </div>
-                </li>
+              {visible.map((drawing) => (
+                <DrawingItem
+                  key={drawing.id}
+                  drawing={drawing}
+                  busy={busy}
+                  onZoom={() => zoomToDrawing(drawing)}
+                  onEdit={() => void onEdit(drawing)}
+                  onRemove={() => onRemove(drawing)}
+                />
               ))}
             </ul>
           </>
-        )}
-
-        {mode.kind !== 'list' && (
+        ) : (
           <form className="drawings-form" onSubmit={submit}>
-            {pick && (
-              <>
-                <p className="upload-meta">{pick.preview.filename}</p>
-                <fieldset className="drawings-layers">
-                  <legend>Vali võrgu kihid</legend>
-                  {pick.preview.layers.map((l) => (
-                    <label key={l.name} className={l.inEstonia ? undefined : 'is-disabled'}>
-                      <input
-                        type="checkbox"
-                        disabled={!l.inEstonia}
-                        checked={pick.selected.has(l.name)}
-                        onChange={() => toggleLayer(l.name)}
-                      />
-                      <span className="drawings-layer-name">{l.name}</span>
-                      <span className="upload-meta">
-                        {!l.inEstonia
-                          ? 'väljaspool Eestit'
-                          : `${l.lines} joont · ${formatLength(l.lengthM)}${l.swapped ? ' · X/Y parandatud' : ''}`}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-                <p className="upload-info">
-                  Valitud kokku: {formatLength(selectedLength)}. {ignoredText(pick.preview.ignored)}
-                </p>
-                <button
-                  type="button"
-                  className="upload-button"
-                  onClick={() => preview.fit(pick.preview.layers, pick.selected, padding())}
-                >
-                  Suumi valikule
-                </button>
-              </>
-            )}
+            {pick && <LayerPicker pick={pick} onToggle={toggleLayer} onZoom={() => zoomToPick(pick)} />}
             <FormFields form={mode.form} onChange={setForm} />
-            <div className="upload-actions">
-              <button type="submit" className="upload-button drawings-primary" disabled={busy}>
+            <div className="actions">
+              <button type="submit" className="button button-primary" disabled={busy}>
                 {busy ? 'Salvestan…' : 'Salvesta'}
               </button>
-              <button
-                type="button"
-                className="upload-button"
-                disabled={busy}
-                onClick={() => setMode({ kind: 'list' })}
-              >
+              <button type="button" className="button" disabled={busy} onClick={() => setMode({ kind: 'list' })}>
                 Tühista
               </button>
             </div>

@@ -1,0 +1,131 @@
+:root:has(.drawings-panel) {
+  --map-controls-right: calc(var(--drawings-width) + var(--control-gap));
+}
+
+.drawings-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: var(--drawings-width);
+  box-sizing: border-box;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.2);
+  color: var(--color-ink);
+  font: 0.875rem/1.3 var(--font-family);
+}
+
+@media (max-width: 47.5em) {
+  :root:has(.drawings-panel) {
+    --map-controls-right: var(--control-edge);
+  }
+
+  .drawings-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 55dvh;
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
+}
+
+.drawings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.drawings-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.drawings-close {
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.drawings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem 1rem;
+}
+
+.drawings-toolbar {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.drawings-info {
+  margin: 0.25rem 0 0;
+}
+
+.drawings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawings-entry {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--color-divider);
+}
+
+.drawings-summary {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drawings-name {
+  font-weight: 600;
+}
+
+.drawings-summary:hover .drawings-name {
+  text-decoration: underline;
+}
+
+.drawings-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.drawings-location {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.drawings-layer {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+}
+
+.drawings-layer.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.drawings-layer-name {
+  overflow-wrap: anywhere;
+}

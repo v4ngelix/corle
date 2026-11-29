@@ -1,4 +1,6 @@
 import type { IControl, Map as MapLibreMap } from 'maplibre-gl'
+import { el } from '../dom'
+import './PopupControl.css'
 
 export interface PopupControlOptions {
   id: string
@@ -6,7 +8,6 @@ export interface PopupControlOptions {
   icon: string
 }
 
-/** Map button that toggles a popup panel; closes on outside click and Escape. */
 export abstract class PopupControl implements IControl {
   private readonly options: PopupControlOptions
   private container?: HTMLElement
@@ -21,28 +22,23 @@ export abstract class PopupControl implements IControl {
 
   onAdd(map: MapLibreMap): HTMLElement {
     const { id, title, icon } = this.options
-    const container = document.createElement('div')
-    container.className = 'maplibregl-ctrl layer-control'
+    const container = el('div', 'maplibregl-ctrl popup-control')
 
-    const button = document.createElement('button')
+    const button = el('button', 'map-button')
     button.type = 'button'
-    button.className = 'layer-control-button'
-    button.title = title
-    button.setAttribute('aria-label', title)
     button.setAttribute('aria-controls', id)
-    button.innerHTML = icon
     button.addEventListener('click', () => this.setOpen(!this.open))
 
-    const panel = document.createElement('div')
+    const panel = el('div', 'popup-panel')
     panel.id = id
-    panel.className = 'layer-panel'
-    panel.append(...this.panelContent(map))
 
     container.append(button, panel)
     this.container = container
     this.button = button
     this.panel = panel
     this.map = map
+    this.setButton(icon, title)
+    this.renderPanel()
     this.setOpen(false)
 
     document.addEventListener('pointerdown', this.onPointerDown, true)
@@ -59,15 +55,13 @@ export abstract class PopupControl implements IControl {
 
   protected abstract panelContent(map: MapLibreMap): HTMLElement[]
 
-  /** Called each time the panel opens. */
   protected onOpen(): void {}
 
   protected close(): void {
     if (this.panel) this.setOpen(false)
   }
 
-  /** Rebuilds the panel from panelContent(). */
-  protected refresh(): void {
+  protected renderPanel(): void {
     if (this.panel && this.map) this.panel.replaceChildren(...this.panelContent(this.map))
   }
 
