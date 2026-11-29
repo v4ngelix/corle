@@ -210,7 +210,7 @@ export const OVERLAYS: Overlay[] = [
     label: 'Katastriandmed',
     url: MAAAMET_WMS,
     wmsLayer: 'kataster:ky_tunnus_aadress',
-    minzoom: 13,
+    minzoom: 13.2,
     opacity: 1,
     visible: false,
     tiled: false,
