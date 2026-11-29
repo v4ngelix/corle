@@ -82,6 +82,14 @@ export function insertDrawing(db: DatabaseSync, d: NewDrawing): number {
   return Number(lastInsertRowid)
 }
 
+const nameKey = (name: string) => name.trim().toLocaleLowerCase('et')
+
+export function drawingNameTaken(db: DatabaseSync, name: string, location: DrawingLocation, exceptId?: number): boolean {
+  const rows = db.prepare('SELECT name FROM drawings WHERE location = ? AND id != ?').all(location, exceptId ?? -1) as { name: string }[]
+  const key = nameKey(name)
+  return rows.some((r) => nameKey(r.name) === key)
+}
+
 export function countDrawings(db: DatabaseSync): number {
   return (db.prepare('SELECT count(*) AS n FROM drawings').get() as { n: number }).n
 }

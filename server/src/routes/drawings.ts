@@ -7,6 +7,7 @@ import {
   deleteDrawing,
   deleteUpload,
   type DrawingEdit,
+  drawingNameTaken,
   drawingsGeoJson,
   getDrawing,
   getUpload,
@@ -20,6 +21,7 @@ import { handled, UploadError } from '../validate.ts'
 
 const LOCATIONS = ['underground', 'overhead']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+const NAME_TAKEN = 'Sama nime ja asukohaga joonis on juba olemas.'
 
 function optionalText(value: unknown, label: string): string | null {
   if (value === null || value === undefined) return null
@@ -91,6 +93,10 @@ export function drawings(db: DatabaseSync, dataDir: string, sessions: Sessions) 
         return
       }
       const { lest, wgs, lengthM } = mergeLayers(await readDxf(join(dataDir, upload.storedPath)), layers)
+      if (drawingNameTaken(db, edit.name!, edit.location!)) {
+        res.status(409).json({ error: NAME_TAKEN })
+        return
+      }
       const id = insertDrawing(db, {
         name: edit.name!,
         location: edit.location!,
@@ -115,10 +121,17 @@ export function drawings(db: DatabaseSync, dataDir: string, sessions: Sessions) 
     json,
     handled((req, res) => {
       const id = Number(req.params.id)
-      if (!updateDrawing(db, id, parseDrawingEdit(req.body, false))) {
+      const edit = parseDrawingEdit(req.body, false)
+      const current = getDrawing(db, id)
+      if (!current) {
         res.status(404).json({ error: 'Joonist ei leitud.' })
         return
       }
+      if (drawingNameTaken(db, edit.name ?? current.name, edit.location ?? current.location, id)) {
+        res.status(409).json({ error: NAME_TAKEN })
+        return
+      }
+      updateDrawing(db, id, edit)
       res.json(getDrawing(db, id))
     }),
   )

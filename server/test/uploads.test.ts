@@ -220,6 +220,45 @@ describe('drawings', () => {
     assert.equal((await json('POST', '/api/drawings', { ...fields, uploadId, layers: ['SITRASS'] })).status, 409)
   })
 
+  describe('unique name per location', () => {
+    let overhead: Drawing
+
+    test('save rejects a name already used at the same location, ignoring case', async () => {
+      const other = (await preview()).uploadId
+      const res = await json('POST', '/api/drawings', { ...fields, uploadId: other, layers: ['SITRASS'], name: ' kolkja_co3350 ' })
+      assert.equal(res.status, 409)
+      assert.ok(((await res.json()) as { error: string }).error)
+    })
+
+    test('save allows the same name at the other location', async () => {
+      const other = (await preview()).uploadId
+      const res = await json('POST', '/api/drawings', { ...fields, uploadId: other, layers: ['SITRASS'], location: 'overhead' })
+      assert.equal(res.status, 201, await res.clone().text())
+      overhead = (await res.json()) as Drawing
+    })
+
+    test('edit rejects a location change into a duplicate', async () => {
+      assert.equal((await json('PATCH', `/api/drawings/${overhead.id}`, { location: 'underground' })).status, 409)
+    })
+
+    test('edit rejects a rename into a duplicate, ignoring case', async () => {
+      const res = await json('PATCH', `/api/drawings/${overhead.id}`, { name: 'Ülejõe', location: 'underground' })
+      assert.equal(res.status, 200)
+      assert.equal((await json('PATCH', `/api/drawings/${drawing.id}`, { name: 'ÜLEJÕE' })).status, 409)
+    })
+
+    test('edit allows keeping its own name', async () => {
+      assert.equal((await json('PATCH', `/api/drawings/${drawing.id}`, { name: fields.name.toUpperCase() })).status, 200)
+      const res = await json('PATCH', `/api/drawings/${drawing.id}`, { name: fields.name })
+      assert.equal(res.status, 200)
+      drawing = (await res.json()) as Drawing
+    })
+
+    after(async () => {
+      await fetch(`${base}/api/drawings/${overhead.id}`, { method: 'DELETE', headers: auth() })
+    })
+  })
+
   test('list returns the drawing with all details and no geometry', async () => {
     const res = await fetch(`${base}/api/drawings`, { headers: auth() })
     assert.equal(res.status, 200)
