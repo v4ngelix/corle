@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import type { Basemap, LayerGroup, Overlay } from '../config'
+import { type Basemap, type LayerGroup, legendColor, type Overlay } from '../config'
 import { type LayerState, saveLayerState } from './layerState'
 import { setOverlayVisible } from './overlays'
 import { minzoomOf, zoomToShow } from './overlayZoom'
@@ -102,6 +102,8 @@ export class LayerControl extends PopupControl {
           hint.textContent = `al. z${minzoom}`
           label.append(hint)
         }
+        const color = group.legend ? legendColor(overlay) : undefined
+        if (color) input.after(swatch(color))
         input.value = overlay.id
         input.checked = this.state.overlays.includes(overlay.id)
         input.addEventListener('change', () => setLayers([input], input.checked))
@@ -147,6 +149,14 @@ function checkbox(text: string): { label: HTMLLabelElement; input: HTMLInputElem
   const label = document.createElement('label')
   label.append(input, text)
   return { label, input }
+}
+
+function swatch(color: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = 'overlay-swatch'
+  span.style.background = color
+  span.setAttribute('aria-hidden', 'true')
+  return span
 }
 
 function collapseButton(groupLabel: string, target: HTMLElement): HTMLButtonElement {

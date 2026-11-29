@@ -589,6 +589,15 @@ body,
   display: none;
 }
 
+.layer-panel .overlay-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
 .layer-panel .overlay-group {
   display: flex;
   align-items: center;
@@ -791,6 +800,39 @@ body:has(.drawings-panel) .maplibregl-ctrl-top-right {
 .drawings-field input:focus {
   outline: none;
   border-color: #9acd66;
+}
+
+.drawings-date {
+  position: relative;
+  display: flex;
+}
+
+.drawings-date input[type='text'] {
+  width: 100%;
+  padding-right: 2rem;
+  cursor: pointer;
+}
+
+.drawings-date .drawings-date-picker {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.drawings-date-clear {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
 .drawings-list {
