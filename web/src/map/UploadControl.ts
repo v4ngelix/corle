@@ -8,6 +8,7 @@ import {
   uploadLayerFile,
 } from '../api'
 import type { Map as MapLibreMap } from 'maplibre-gl'
+import { showToast } from '../toast'
 import { PopupControl } from './PopupControl'
 
 const FOLDER =
@@ -60,8 +61,6 @@ export class UploadControl extends PopupControl {
   private readonly callbacks: UploadControlOptions
   private loggedIn = false
   private layers: LayerFile[] = []
-  private error = ''
-  private status: Record<string, { text: string; kind: 'info' | 'ok' | 'error' }> = {}
   private busy = false
   private passwordInput?: HTMLInputElement
 
@@ -99,7 +98,6 @@ export class UploadControl extends PopupControl {
     submit.type = 'submit'
     submit.disabled = this.busy
     form.append(label, submit)
-    if (this.error) form.append(el('p', 'upload-error', this.error))
     this.passwordInput = input
 
     form.addEventListener('submit', (e) => {
@@ -110,7 +108,7 @@ export class UploadControl extends PopupControl {
         .then(() => this.enter())
         .catch((err: Error) => {
           this.busy = false
-          this.error = err.message
+          showToast(err.message, 'error')
           this.refresh()
           this.passwordInput?.focus()
         })
@@ -156,11 +154,8 @@ export class UploadControl extends PopupControl {
       actions.append(download, pick)
 
       row.append(name, meta, actions)
-      const status = this.status[layer.id]
-      if (status) row.append(el('p', `upload-${status.kind}`, status.text))
       list.append(row)
     }
-    if (this.error) list.append(el('p', 'upload-error', this.error))
 
     const out = el('button', 'upload-logout', 'Logi välja')
     out.type = 'button'
@@ -175,14 +170,16 @@ export class UploadControl extends PopupControl {
   private async upload(layer: LayerFile, file: File): Promise<void> {
     if (!window.confirm(`Asendada kihi „${layer.label}“ andmed failiga „${file.name}“?`)) return
     this.busy = true
-    this.status = { [layer.id]: { text: 'Laadin üles…', kind: 'info' } }
     this.refresh()
+    const pending = showToast(`Laadin üles kihti „${layer.label}“…`, 'info')
     try {
       await uploadLayerFile(layer.id, file)
-      this.status = { [layer.id]: { text: '✓ Uuendatud', kind: 'ok' } }
+      showToast(`Kiht „${layer.label}“ uuendatud.`, 'ok')
       this.callbacks.onLayerUpdated()
     } catch (err) {
-      this.status = { [layer.id]: { text: (err as Error).message, kind: 'error' } }
+      showToast((err as Error).message, 'error')
+    } finally {
+      pending.dismiss()
     }
     this.busy = false
     await this.loadLayers()
@@ -191,10 +188,9 @@ export class UploadControl extends PopupControl {
   private async loadLayers(): Promise<void> {
     try {
       this.layers = await listLayerFiles()
-      this.error = ''
     } catch (err) {
       if (!(await isLoggedIn().catch(() => true))) return this.leave()
-      this.error = (err as Error).message
+      showToast((err as Error).message, 'error')
     }
     this.refresh()
   }
@@ -202,7 +198,6 @@ export class UploadControl extends PopupControl {
   private async enter(): Promise<void> {
     this.loggedIn = true
     this.busy = false
-    this.error = ''
     this.setButton(FOLDER_ICON, UNLOCKED_TITLE)
     this.callbacks.onLoginChange(true)
     await this.loadLayers()
@@ -212,8 +207,6 @@ export class UploadControl extends PopupControl {
     this.loggedIn = false
     this.busy = false
     this.layers = []
-    this.status = {}
-    this.error = ''
     this.setButton(LOCKED_ICON, LOCKED_TITLE)
     this.callbacks.onLoginChange(false)
     this.refresh()

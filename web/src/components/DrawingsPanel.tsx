@@ -14,6 +14,7 @@ import {
 import { DxfPreviewLayer } from '../map/DxfPreviewLayer'
 import { reloadDrawings } from '../map/overlays'
 import { formatDate } from '../surveyDate'
+import { showToast } from '../toast'
 import { SurveyDateField } from './SurveyDateField'
 
 type Mode =
@@ -101,8 +102,6 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
   const [filter, setFilter] = useState('')
   const [mode, setMode] = useState<Mode>({ kind: 'list' })
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const panelRef = useRef<HTMLElement>(null)
   const preview = useMemo(() => new DxfPreviewLayer(map), [map])
 
@@ -122,7 +121,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     let active = true
     listDrawings()
       .then((list) => active && setDrawings(list))
-      .catch((err: Error) => active && setError(err.message))
+      .catch((err: Error) => active && showToast(err.message, 'error'))
     return () => {
       active = false
     }
@@ -144,12 +143,10 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
-    setError('')
-    setNotice('')
     try {
       await work()
     } catch (err) {
-      setError((err as Error).message)
+      showToast((err as Error).message, 'error')
     } finally {
       setBusy(false)
     }
@@ -182,10 +179,10 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
         if (mode.selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
         const layers = mode.preview.layers.map((l) => l.name).filter((n) => mode.selected.has(n))
         const saved = await saveDrawing(mode.preview.uploadId, layers, mode.form)
-        setNotice(`„${saved.name}“ salvestatud.`)
+        showToast(`„${saved.name}“ salvestatud.`)
       } else {
         const saved = await updateDrawing(mode.drawing.id, mode.form)
-        setNotice(`„${saved.name}“ muudetud.`)
+        showToast(`„${saved.name}“ muudetud.`)
       }
       setMode({ kind: 'list' })
       reloadDrawings(map)
@@ -197,7 +194,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     if (!window.confirm(`Kustutada teostusjoonis „${d.name}“? Ka algne fail kustutatakse.`)) return
     void run(async () => {
       await deleteDrawing(d.id)
-      setNotice(`„${d.name}“ kustutatud.`)
+      showToast(`„${d.name}“ kustutatud.`)
       reloadDrawings(map)
       await load()
     })
@@ -226,9 +223,6 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
       </header>
 
       <div className="drawings-body">
-        {error && <p className="upload-error">{error}</p>}
-        {notice && <p className="upload-ok">{notice}</p>}
-
         {mode.kind === 'list' && (
           <>
             <div className="drawings-toolbar">
@@ -340,10 +334,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
                 type="button"
                 className="upload-button"
                 disabled={busy}
-                onClick={() => {
-                  setError('')
-                  setMode({ kind: 'list' })
-                }}
+                onClick={() => setMode({ kind: 'list' })}
               >
                 Tühista
               </button>
