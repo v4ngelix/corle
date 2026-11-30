@@ -64,6 +64,7 @@ export function MapView({ onReady, onLogout, onOpenDrawings }: MapViewProps) {
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
+      attributionControl: { compact: false, customAttribution: 'Teostaja: Regio OÜ' },
       locale: {
         'GeolocateControl.FindMyLocation': 'Minu asukoht',
         'GeolocateControl.LocationNotAvailable': 'Asukoht pole saadaval',
