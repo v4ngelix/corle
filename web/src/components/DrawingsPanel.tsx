@@ -97,6 +97,15 @@ function toggled(set: Set<string>, value: string): Set<string> {
   return next
 }
 
+function selectableNames({ preview }: LayerPick): string[] {
+  return preview.layers.filter((l) => l.inEstonia).map((l) => l.name)
+}
+
+function allToggled(pick: LayerPick): Set<string> {
+  const names = selectableNames(pick)
+  return names.every((name) => pick.selected.has(name)) ? new Set() : new Set(names)
+}
+
 function selectedLayerNames({ preview, selected }: LayerPick): string[] {
   if (selected.size === 0) throw new Error('Vali vähemalt üks kiht.')
   return preview.layers.filter((l) => selected.has(l.name)).map((l) => l.name)
@@ -150,10 +159,14 @@ function FormFields({ form, onChange }: { form: DrawingForm; onChange: (form: Dr
 interface LayerPickerProps {
   pick: LayerPick
   onToggle: (name: string) => void
+  onToggleAll: () => void
   onZoom: () => void
 }
 
-function LayerPicker({ pick, onToggle, onZoom }: LayerPickerProps) {
+function LayerPicker({ pick, onToggle, onToggleAll, onZoom }: LayerPickerProps) {
+  const selectable = selectableNames(pick)
+  const selectedCount = selectable.filter((name) => pick.selected.has(name)).length
+  const allSelected = selectable.length > 0 && selectedCount === selectable.length
   const selectedLength = pick.preview.layers
     .filter((l) => pick.selected.has(l.name))
     .reduce((sum, l) => sum + l.lengthM, 0)
@@ -162,6 +175,18 @@ function LayerPicker({ pick, onToggle, onZoom }: LayerPickerProps) {
       <p className="meta">{pick.preview.filename}</p>
       <fieldset>
         <legend>Vali võrgu kihid</legend>
+        <label className={`choice drawings-layer-all${selectable.length ? '' : ' is-disabled'}`}>
+          <input
+            type="checkbox"
+            disabled={!selectable.length}
+            checked={allSelected}
+            ref={(input) => {
+              if (input) input.indeterminate = selectedCount > 0 && !allSelected
+            }}
+            onChange={onToggleAll}
+          />
+          Vali kõik
+        </label>
         {pick.preview.layers.map((layer) => (
           <label key={layer.name} className={`choice drawings-layer${layer.inEstonia ? '' : ' is-disabled'}`}>
             <input
@@ -308,12 +333,16 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
     })
   }
 
-  const toggleLayer = (name: string) =>
+  const updateSelection = (change: (pick: LayerPick) => Set<string>) =>
     setMode((current) =>
       current.kind === 'list' || !current.pick
         ? current
-        : { ...current, pick: { ...current.pick, selected: toggled(current.pick.selected, name) } },
+        : { ...current, pick: { ...current.pick, selected: change(current.pick) } },
     )
+
+  const toggleLayer = (name: string) => updateSelection((p) => toggled(p.selected, name))
+
+  const toggleAllLayers = () => updateSelection(allToggled)
 
   const setForm = (form: DrawingForm) => setMode((current) => (current.kind === 'list' ? current : { ...current, form }))
 
@@ -388,7 +417,7 @@ export function DrawingsPanel({ map, onClose }: { map: MapLibreMap; onClose: () 
           </>
         ) : (
           <form className="drawings-form" onSubmit={submit}>
-            {pick && <LayerPicker pick={pick} onToggle={toggleLayer} onZoom={() => zoomToPick(pick)} />}
+            {pick && <LayerPicker pick={pick} onToggle={toggleLayer} onToggleAll={toggleAllLayers} onZoom={() => zoomToPick(pick)} />}
             <FormFields form={mode.form} onChange={setForm} />
             <div className="actions">
               <button type="submit" className="button button-primary" disabled={busy}>

@@ -129,3 +129,14 @@
 .drawings-layer-name {
   overflow-wrap: anywhere;
 }
+
+.drawings-layer-all {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--color-divider);
+  font-weight: 600;
+}
+
+.drawings-layer-all.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
